@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="7">
 <header class="hero"><div class="hero-inner">
@@ -20,29 +21,347 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day07.html">Day 7: Shake the Snow Globe</a> first, then press “I finished Day 7” at the bottom of that page.</p></div>
 <div id="content" hidden>
 
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>reading a keypad into a list</li><li>detecting tilt directions with thresholds</li><li>a <b>state machine</b>: the trick behind every game and gadget</li><li>timeouts without freezing</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>MPU6050</li>
   <li>1x4 membrane keypad</li>
   <li>12-LED ring</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
-<h2><span class="em">🔌</span>Wiring</h2>
-<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Keypad keys 1-4 / common</td><td>GP0, GP1, GP2, GP3 / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Enter a 4-key code</li>
-  <li>Then perform the tilt sequence left, right, forward</li>
-  <li>Show progress on the ring</li>
-  <li>Lock out for 30 seconds after 3 failures</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 1x4 membrane keypad</summary>
+<p>Four buttons printed on a flexible sheet. They share one <b>common</b> wire. Each key connects its own wire to the common when pressed. Common goes to GND, the four key wires go to GP0–GP3, and each key works like a button (pressed = 0).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+keys = [hw.Button(n) for n in (0, 1, 2, 3)]
+while True:
+    for i, k in enumerate(keys):
+        if k.pressed():
+            print("key", i)
+    time.sleep_ms(5)
+</script>
 
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 7">
+<p><b>If it doesn't work:</b></p><ul><li>No key works: the common is probably on a different ribbon pin. Try moving the GND wire.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 MPU6050 motion sensor</summary>
+<p>Two sensors in one chip:</p>
+<ul><li>An <b>accelerometer</b> feels acceleration in three directions (x, y, z), measured in <b>g</b> (1 g = Earth's gravity). Lying still and flat it reads about <code>(0, 0, 1)</code>: nothing moves, but gravity pulls down on z. Tilt it and gravity is shared between the axes. That is how it knows which way is down, like a ball hanging on a string.</li><li>A <b>gyroscope</b> measures how fast it is <i>turning</i>, in <b>degrees per second</b>. Lying still it reads about 0 on all axes. Spin it and the number jumps.</li></ul>
+<p>Inside are microscopic springy structures carved into silicon. When they bend, the chip measures it. The little arrows printed on the board show which way x and y point.</p>
+<p><code>hw.MPU6050(i2c).read()</code> gives you two groups of three numbers: <code>(ax, ay, az), (gx, gy, gz)</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+mpu = hw.MPU6050(hw.i2c0())
+while True:
+    acc, gyro = mpu.read()
+    print("acc %5.2f %5.2f %5.2f   gyro %6.1f %6.1f %6.1f" % (acc + gyro))
+    time.sleep(0.2)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+acc  0.02 -0.01  1.01   gyro    0.4   -1.2    0.3
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Reads all zeros or an error: check the I2C scan shows <code>0x68</code>.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 12-LED ring (addressable LEDs)</summary>
+<p>Each of the 12 LEDs contains a tiny chip and three LEDs (red, green, blue). They are chained: data goes into <b>DIN</b> of the first LED. Each LED keeps the first colour it receives and passes the rest along. It is like passing a stack of notes down a row of desks, where everyone takes the top one.</p>
+<p>In code the ring is a list: <code>ring[0] = (30, 0, 0)</code> makes LED 0 red. The numbers are (red, green, blue), each 0 to 255. <b>Nothing changes until <code>ring.write()</code></b>, which sends the whole stack. LEDs are counted from <b>0 to 11</b>, not 1 to 12.</p>
+<p>Keep brightness low (about 30). It is still bright, and at full white every LED draws about 60 mA, which would be too much for USB power.</p>
+<p>The LEDs need 5 V, so the ring's 5V wire goes to <b>VBUS</b> (5 V straight from the USB cable).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+ring = hw.ring()
+for i in range(12):
+    ring.fill((0, 0, 0))
+    ring[i] = (0, 0, 30)
+    ring.write()
+    time.sleep(0.2)
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li>Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li>Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+</details>
+
+<h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "1x4 keypad",
+   "pins": [
+    "C",
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "icon": "button",
+   "placeNote": "Plug the keypad's ribbon into a row of jumper wires. Which ribbon pin is the common one varies: test each key with the snippet.",
+   "id": "key",
+   "col": 24
+  },
+  {
+   "name": "MPU6050 GY-521",
+   "pins": [
+    "VCC",
+    "GND",
+    "SCL",
+    "SDA",
+    "XDA",
+    "XCL",
+    "AD0",
+    "INT"
+   ],
+   "color": "#0d47a1",
+   "icon": "chip",
+   "iconColor": "#212121",
+   "id": "mpu",
+   "col": 32
+  },
+  {
+   "name": "12-LED ring",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "The ring has wires, not legs: push each wire into a hole of that column (or use jumper wires).",
+   "id": "ring",
+   "col": 44
+  }
+ ],
+ "wires": [
+  {
+   "from": "GP0",
+   "to": "key.1",
+   "note": "key 1",
+   "color": "orange"
+  },
+  {
+   "from": "GP1",
+   "to": "key.2",
+   "note": "key 2",
+   "color": "green"
+  },
+  {
+   "from": "GP2",
+   "to": "key.3",
+   "note": "key 3",
+   "color": "purple"
+  },
+  {
+   "from": "GP3",
+   "to": "key.4",
+   "note": "key 4",
+   "color": "white"
+  },
+  {
+   "from": "key.C",
+   "to": "-",
+   "note": "common"
+  },
+  {
+   "to": "mpu.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "mpu.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "mpu.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "mpu.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "GP16",
+   "to": "ring.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "VBUS",
+   "to": "ring.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "ring.GND",
+   "to": "-"
+  }
+ ]
+}
+</script></div>
+<p><b>Tip:</b> the MPU6050 must be tilted as "the safe". Put it on the second small breadboard with long wires, or tilt the whole breadboard.</p>
+<details class="hint"><summary>The same wiring as a table</summary>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Keypad keys 1-4 / common</td><td>GP0, GP1, GP2, GP3 / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p>The safe has <b>stages</b>: first it waits for a code, then for three tilts, then it opens, or it locks you out. Programmers call each stage a <b>state</b>, and the program a <b>state machine</b>:</p>
+<pre class="sketch"> [WAIT_CODE] --4 correct keys--&gt; [WAIT_TILT 1..3] --all right--&gt; [OPEN]
+      ^                               |  wrong or too slow
+      |                               v
+      +-------- after 30 s ------ [LOCKED] (after 3 failures)</pre>
+<p>At any moment the program asks only: <i>"Which state am I in, and what can happen now?"</i> This keeps even complicated gadgets easy to understand. You'll use it again on many later days.</p>
+<p><b>Tilt detection</b> reuses what you know from Step-up 1: the accelerometer tells which way gravity points. If more than 0.6 g points along +y, the board is tilted to the left. 0.6 g is a <b>threshold</b>: big enough that a wobble doesn't count, small enough that you don't have to turn it upside down.</p>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Collect four key presses</h3>
+<p>Each press is added to a list. When the list has 4 items, compare it with the secret code. Lists compare item by item, so <code>[2, 0, 3, 1] == [2, 0, 3, 1]</code> is True.</p>
+<script type="text/x-python">
+import hw, time
+keys = [hw.Button(n) for n in (0, 1, 2, 3)]
+CODE = [2, 0, 3, 1]
+typed = []
+while len(typed) < 4:
+    for i, k in enumerate(keys):
+        if k.pressed():
+            typed.append(i)
+            print(typed)
+    time.sleep_ms(5)
+print("correct!" if typed == CODE else "wrong")
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+[2]
+[2, 0]
+[2, 0, 3]
+[2, 0, 3, 1]
+correct!
+</script>
+<h3>Step 2: Which way is it tilted?</h3>
+<p>A function that answers with a word, or <code>None</code> if the board is roughly flat. Run it and tilt in each direction. If "left" comes out when you tilt right, swap the words: your sensor is just mounted the other way round.</p>
+<script type="text/x-python">
+import hw, time
+mpu = hw.MPU6050(hw.i2c0())
+
+def tilt():
+    (ax, ay, az), gyro = mpu.read()
+    if ay > 0.6: return "left"
+    if ay < -0.6: return "right"
+    if ax < -0.6: return "forward"
+    if ax > 0.6: return "back"
+    return None
+
+while True:
+    print(tilt())
+    time.sleep(0.3)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+None
+left
+left
+None
+</script>
+<h3>Step 3: Wait for a tilt, with a time limit</h3>
+<p><code>time.ticks_ms()</code> is a clock in milliseconds. Remember the start time, then keep checking until either a tilt happens or 4000 ms have passed. This is how you wait <i>without</i> freezing with a long <code>sleep</code>.</p>
+<script type="text/x-python">
+import hw, time
+mpu = hw.MPU6050(hw.i2c0())
+
+def tilt():
+    (ax, ay, az), gyro = mpu.read()
+    if ay > 0.6: return "left"
+    if ay < -0.6: return "right"
+    return None
+
+start = time.ticks_ms()
+got = None
+while got is None and time.ticks_diff(time.ticks_ms(), start) < 4000:
+    got = tilt()
+    time.sleep_ms(20)
+print("you did:", got)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+you did: left
+</script>
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: code, then green</h3>
+<p>Show how many keys are typed on the ring (blue LEDs). After 4 keys flash the ring green if the code is right, red if wrong, then start again.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>hw.bar(ring, len(typed), (0, 0, 20))</code> after each press.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Wrap step 1 in <code>while True:</code> and set <code>typed = []</code> at the start of each round.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: the secret tilts</h3>
+<p>After a correct code, ask for the tilts left, right, forward. Each one must come within 4 seconds. Show progress on the ring in yellow.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>TILTS = ["left", "right", "forward"]</code> and loop over it, using step 3's waiting code for each.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>After each good tilt, wait until the board is flat again (<code>while tilt(): ...</code>), or one long tilt would count as several.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: lockout</h3>
+<p>After 3 failed attempts in a row, glow dim red for 30 seconds and ignore all keys.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>A counter <code>fails</code>: +1 on failure, back to 0 on success.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>During the lockout a plain <code>time.sleep(30)</code> is fine: the safe is <i>supposed</i> to ignore you.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: a real state machine</h3>
+<p>Rewrite it with a variable <code>state</code> ("code", "tilt", "open", "locked") and one main loop that never sleeps long. Add a live countdown animation on the ring during lockout.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Shape: <code>while True:</code> → <code>if state == "code": ...</code> <code>elif state == "tilt": ...</code> and so on. Each branch does a little work and maybe changes <code>state</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Store <i>when</i> you entered a state (<code>entered = time.ticks_ms()</code>), then any branch can ask how long it has been.</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>1x4 membrane keypad:</b> No key works: the common is probably on a different ribbon pin. Try moving the GND wire.</li><li><b>MPU6050 motion sensor:</b> Reads all zeros or an error: check the I2C scan shows <code>0x68</code>.</li><li><b>12-LED ring (addressable LEDs):</b> Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li><b>12-LED ring (addressable LEDs):</b> Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 7">
 import hw, time
 i2c = hw.i2c0()
 mpu, ring = hw.MPU6050(i2c), hw.ring()

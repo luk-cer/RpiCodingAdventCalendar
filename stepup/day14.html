@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="14">
 <header class="hero"><div class="hero-inner">
@@ -20,30 +21,363 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day14.html">Day 14: Magnet Detective</a> first, then press “I finished Day 14” at the bottom of that page.</p></div>
 <div id="content" hidden>
 
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>reading several switches into a list</li><li>comparing two lists</li><li>a countdown that never stops for anything</li><li>detecting the moment something changes (an edge)</li><li>designing a logic puzzle</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>5-way DIP switch</li>
   <li>limit switch (as lid)</li>
   <li>passive buzzer</li>
   <li>SSD1306 OLED</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 5-way DIP switch</summary>
+<p>Five tiny on/off switches in one block. Each one is a button that <i>stays</i> where you put it. Wired like buttons (one side to a pin, other side to GND), ON reads 0 and OFF reads 1.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+dips = [hw.Button(n) for n in (0, 1, 2, 3, 18)]
+while True:
+    print([int(d.down()) for d in dips])
+    time.sleep(0.5)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+[1, 0, 0, 1, 0]
+</script>
+</details>
+<details class="hint partbox"><summary>🔍 Limit switch</summary>
+<p>A button with a lever, made to be pushed by a moving machine part. It has three legs: <b>COM</b> (common), <b>NO</b> (normally open: connected to COM only while pressed) and <b>NC</b> (normally closed: the opposite). Wire COM to GND and NO to the pin, and it behaves exactly like a button: pressed = 0.</p>
+</details>
+<details class="hint partbox"><summary>🔍 Passive buzzer (KY-006)</summary>
+<p>A tiny loudspeaker. A passive buzzer only makes sound if you wiggle its pin on and off. <b>PWM</b> does that for you in the background:</p>
+<ul><li><code>freq</code> = how many wiggles per second (Hz) = the <b>pitch</b>. 440 Hz is the note A. Double the frequency and you go up one octave.</li><li><code>duty_u16</code> = how long the pin is on in each wiggle, 0 to 65535. 0 is silent; around half is loudest.</li></ul>
+<p><code>hw.beep(freq, ms)</code> plays one short beep.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, PWM
+import time
+bz = PWM(Pin(14))
+for f in (262, 330, 392, 523):
+    bz.freq(f)
+    bz.duty_u16(20000)
+    time.sleep(0.3)
+bz.duty_u16(0)
+</script>
+
+</details>
+<details class="hint partbox"><summary>🔍 SSD1306 OLED screen</summary>
+<p>A tiny screen of <b>128 × 64 pixels</b>. Each pixel is its own little light, on (1) or off (0).</p>
+<p>You never draw straight onto the screen. You draw into a copy in the Pico's memory, then <code>oled.show()</code> sends the whole picture in one go. That way you never see half-drawn frames. The usual pattern is: <code>oled.fill(0)</code> (wipe) → draw everything → <code>oled.show()</code>.</p>
+<pre class="sketch">(0,0) ───────── x grows right ──────── (127,0)
+  │
+  y grows DOWN (not up like in maths!)
+  │
+(0,63) ─────────────────────────────── (127,63)</pre>
+<p>Useful commands: <code>oled.text("hi", x, y)</code> (each letter is 8×8 pixels, so 16 letters fit on a line and 8 lines on the screen), <code>oled.pixel(x, y, 1)</code>, <code>oled.line(x1, y1, x2, y2, 1)</code>, <code>oled.rect(x, y, w, h, 1)</code>, <code>oled.fill_rect(...)</code>.</p>
+<p>It needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw
+oled = hw.oled(hw.i2c0())
+oled.fill(0)
+oled.text("Hello!", 0, 0)
+oled.rect(0, 20, 128, 44, 1)
+oled.fill_rect(60, 36, 8, 8, 1)
+oled.show()
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li><code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li>Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+</details>
+
 <h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "DIP switch block",
+   "pins": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "G"
+   ],
+   "icon": "chip",
+   "iconColor": "#1565c0",
+   "placeNote": "This block stands for the real DIP switch. Put the real one across the middle gap of your second small breadboard so its two rows of legs are not joined. Wire one leg of each switch to its Pico pin, and join all the legs on the other side to GND (that is the G here).",
+   "id": "dip",
+   "col": 24
+  },
+  {
+   "name": "Lid switch",
+   "pins": [
+    "COM",
+    "NO",
+    "NC"
+   ],
+   "icon": "button",
+   "placeNote": "Use jumper wires from the switch's legs. Only COM and NO are used.",
+   "id": "lid",
+   "col": 33
+  },
+  {
+   "name": "KY-006 Passive buzzer",
+   "pins": [
+    "S",
+    "mid",
+    "-"
+   ],
+   "icon": "buzzer",
+   "placeNote": "The middle pin is not used.",
+   "id": "bz",
+   "col": 40
+  },
+  {
+   "name": "SSD1306 OLED 128x64",
+   "pins": [
+    "GND",
+    "VCC",
+    "SCL",
+    "SDA"
+   ],
+   "icon": "oled",
+   "width": 8,
+   "height": 92,
+   "id": "oled",
+   "col": 47
+  }
+ ],
+ "wires": [
+  {
+   "from": "GP0",
+   "to": "dip.1",
+   "note": "switch 1",
+   "color": "orange"
+  },
+  {
+   "from": "GP1",
+   "to": "dip.2",
+   "note": "switch 2",
+   "color": "green"
+  },
+  {
+   "from": "GP2",
+   "to": "dip.3",
+   "note": "switch 3",
+   "color": "purple"
+  },
+  {
+   "from": "GP3",
+   "to": "dip.4",
+   "note": "switch 4",
+   "color": "white"
+  },
+  {
+   "from": "GP18",
+   "to": "dip.5",
+   "note": "switch 5",
+   "color": "pink"
+  },
+  {
+   "from": "dip.G",
+   "to": "-",
+   "note": "other side of all switches"
+  },
+  {
+   "from": "GP8",
+   "to": "lid.NO",
+   "note": "lid",
+   "color": "cyan"
+  },
+  {
+   "from": "lid.COM",
+   "to": "-"
+  },
+  {
+   "from": "GP14",
+   "to": "bz.S",
+   "note": "tick",
+   "color": "brown"
+  },
+  {
+   "from": "bz.-",
+   "to": "-"
+  },
+  {
+   "to": "oled.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "oled.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "oled.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "oled.GND",
+   "to": "-",
+   "note": "ground"
+  }
+ ]
+}
+</script></div>
+<p><b>The pretend bomb:</b> a shoebox with the DIP switch inside and the lid resting on the limit switch, so it is pressed while the lid is closed.</p>
+<details class="hint"><summary>The same wiring as a table</summary>
 <div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>DIP switches 1-5</td><td>GP0, GP1, GP2, GP3, GP18, other side to GND</td></tr><tr><td>Lid limit switch</td><td>GP8 to GND (pressed = lid closed)</td></tr><tr><td>Passive buzzer S / -</td><td>GP14 / GND</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Pick a random solution</li>
-  <li>Give clues: how many switches are correct</li>
-  <li>Opening the lid costs 10 seconds</li>
-  <li>Make the clues a logic puzzle for the other player</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
-<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 14">
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p>Three small ideas make this game:</p>
+<p><b>1. Comparing lists.</b> The secret is a list of 5 zeros and ones, e.g. <code>[1, 0, 0, 1, 1]</code>. The switches give another list. <code>zip</code> pairs them up position by position, and we count the matches:</p>
+<pre class="sketch">secret  1 0 0 1 1
+guess   1 1 0 0 1
+match   ✓ ✗ ✓ ✗ ✓    -&gt;  3 correct</pre>
+<p><b>2. A clock that is never interrupted.</b> The countdown must go down exactly once per second while you flick switches. So we never <code>sleep(1)</code>. Instead we remember when the last second ended, and check the clock often.</p>
+<p><b>3. Edges.</b> The lid costs 10 seconds when it is <i>opened</i>, not for every moment it <i>stays</i> open. To notice the moment of change, remember what the lid was last time (<code>was_closed</code>) and compare: closed before + open now = it just opened. That moment is called an <b>edge</b>.</p>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Read the switches</h3>
+<p>Flip switches and see the list change. Is switch 1 on the left of the list? Is ON a 1 or a 0? Write it down.</p>
+<script type="text/x-python">
+import hw, time
+dips = [hw.Button(n) for n in (0, 1, 2, 3, 18)]
+while True:
+    print([int(d.down()) for d in dips])
+    time.sleep(0.5)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+[1, 0, 0, 1, 0]
+</script>
+<h3>Step 2: Count matches</h3>
+<p>Try it by hand with fixed lists first.</p>
+<script type="text/x-python">
+secret = [1, 0, 0, 1, 1]
+guess = [1, 1, 0, 0, 1]
+right = sum(g == s for g, s in zip(guess, secret))
+print(right, "correct")
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+3 correct
+</script>
+<h3>Step 3: A countdown that never sleeps</h3>
+<p><code>last</code> is when the previous second ended. When 1000 ms have passed, one second is used up. We add exactly 1000 to <code>last</code> (instead of setting it to now), so small delays never add up.</p>
+<script type="text/x-python">
+import time
+left = 10
+last = time.ticks_ms()
+while left > 0:
+    if time.ticks_diff(time.ticks_ms(), last) >= 1000:
+        last = time.ticks_add(last, 1000)
+        left -= 1
+        print(left)
+    time.sleep_ms(10)        # in the game you'd read switches here
+print("time up")
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+9
+8
+...
+0
+time up
+</script>
+<h3>Step 4: Catch the edge</h3>
+<p>Open and close the lid (press and release the switch). "opened!" appears once per opening, not every loop.</p>
+<script type="text/x-python">
+import hw, time
+lid = hw.Button(8)
+was_closed = lid.down()
+while True:
+    closed = lid.down()
+    if was_closed and not closed:
+        print("opened!")
+    was_closed = closed
+    time.sleep_ms(20)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+opened!
+</script>
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: defuse</h3>
+<p>Random secret, 60 seconds. The OLED shows the time left and how many switches are correct. All 5 correct = DEFUSED. Time up = BOOM (pretend).</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>secret = [random.getrandbits(1) for _ in range(5)]</code> - getrandbits(1) is a random 0 or 1.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>One loop: read guess → count → if 5 correct, <code>break</code> → update clock → draw.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: ticking and penalty</h3>
+<p>Tick every second (higher pitch in the last 10 seconds). Opening the lid costs 10 seconds.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>hw.beep(1800 if left &lt; 10 else 900, 30)</code> right where the second is counted.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Use step 4's edge check, and <code>left -= 10</code> on the edge.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: a fair start</h3>
+<p>A random secret with no clue is just luck. Give one free clue at the start: show the value of one random switch.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>i = random.randrange(5)</code>, then show <code>"switch %d is %s" % (i + 1, "ON" if ... else "OFF")</code>. Check your step 1 notes for what ON means.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: puzzle mode</h3>
+<p>Player 1 sets the secret using the switches and presses... the lid! Then player 2 gets clues that make it solvable by thinking, like "switches 2 and 4 are different" or "exactly 3 are ON".</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Write a few clue <i>types</i> as functions that look at the secret and return a sentence.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Pick clues at random until every switch is decided. A hard but very satisfying puzzle to design!</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>SSD1306 OLED screen:</b> <code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li><b>SSD1306 OLED screen:</b> Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 14">
 import hw, time, random
 oled = hw.oled(hw.i2c0())
 dips = [hw.Button(n) for n in (0, 1, 2, 3, 18)]

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="18">
 <header class="hero"><div class="hero-inner">
@@ -20,9 +21,12 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day18.html">Day 18: Secret Knock</a> first, then press “I finished Day 18” at the bottom of that page.</p></div>
 <div id="content" hidden>
 <div class="warn"><p><b>⚠️ Safety and setup:</b> MG servos take power from a separate 5-6 V supply (buck converter from 12 V) into the PCA9685 V+ terminal, with the capacitor across it. Never from the Pico, the breadboard or 12 V directly. Join all grounds. Find safe open and closed angles for your hand before running full range.</p></div>
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>why big servos need their own power</li><li>a servo driver board</li><li>short press vs long press</li><li>saving poses in a list</li><li>smooth movement by interpolation</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>robot hand with MG servos</li>
   <li>PCA9685 servo board</li>
   <li>slide potentiometer</li>
@@ -31,22 +35,344 @@
   <li>5-6 V servo supply</li>
   <li>470 uF capacitor</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 PCA9685 16-channel servo driver</summary>
+<p>Making 5 accurate servo pulses at once keeps a microcontroller busy, so this board does it for you. It has its own clock and 16 outputs. The Pico just tells it over I2C "channel 3: 1.2 ms please" and the board repeats that pulse 50 times a second until told otherwise.</p>
+<p>Two separate powers:</p>
+<ul><li><b>VCC</b> (3.3 V from the Pico) runs the chip itself.</li><li><b>V+</b> (the green screw terminal) feeds the <b>servos</b>. MG90S metal-gear servos can each pull close to an amp when they push hard, much more than USB can give. So V+ gets its own 5–6 V supply, with the 470 µF capacitor across it to catch sudden current spikes.</li></ul>
+<p><code>pca = hw.PCA9685(i2c)</code>, then <code>pca.angle(channel, degrees)</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+pca = hw.PCA9685(hw.i2c0())
+pca.angle(0, 90)        # finger on channel 0 to the middle
+time.sleep(1)
+pca.angle(0, 70)
+</script>
+
+</details>
+<details class="hint partbox"><summary>🔍 Slide potentiometer and the ADC</summary>
+<p>A long resistor track with a sliding contact (the <b>wiper</b>). One end of the track gets 3.3 V, the other GND. The wiper picks off a voltage in between: slider at one end gives 0 V, the middle gives 1.65 V, the other end gives 3.3 V.</p>
+<p>The Pico measures voltages with its <b>ADC</b> (analogue-to-digital converter). Only <b>GP26, GP27 and GP28</b> can do this. <code>ADC(26).read_u16()</code> gives a number from 0 (0 V) to 65535 (3.3 V). To get volts: <code>raw * 3.3 / 65535</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import ADC
+import time
+pot = ADC(26)
+while True:
+    raw = pot.read_u16()
+    print(raw, "%.2f V" % (raw * 3.3 / 65535))
+    time.sleep(0.2)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+32811 1.65 V
+</script>
+</details>
+<details class="hint partbox"><summary>🔍 Buttons and switches</summary>
+<p>A button just joins two wires when pressed. To read it, the Pico switches on an internal <b>pull-up</b>: a resistor inside the chip that gently pulls the pin up to 3.3 V, so it reads <b>1</b>. Pressing the button connects the pin straight to GND, which wins, so it reads <b>0</b>.</p>
+<p>So with this wiring <b>pressed = 0</b>. It looks backwards, but it is the most common way to wire buttons, and it needs no extra parts.</p>
+<p>Real contacts <i>bounce</i>: for a few milliseconds a press looks like on-off-on-off. <code>hw.Button(n).pressed()</code> ignores the bounce and is True once per press. <code>.down()</code> is True the whole time you hold it.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+b = hw.Button(10)
+while True:
+    if b.pressed():
+        print("press!")
+    time.sleep_ms(5)
+</script>
+
+</details>
+<details class="hint partbox"><summary>🔍 SSD1306 OLED screen</summary>
+<p>A tiny screen of <b>128 × 64 pixels</b>. Each pixel is its own little light, on (1) or off (0).</p>
+<p>You never draw straight onto the screen. You draw into a copy in the Pico's memory, then <code>oled.show()</code> sends the whole picture in one go. That way you never see half-drawn frames. The usual pattern is: <code>oled.fill(0)</code> (wipe) → draw everything → <code>oled.show()</code>.</p>
+<pre class="sketch">(0,0) ───────── x grows right ──────── (127,0)
+  │
+  y grows DOWN (not up like in maths!)
+  │
+(0,63) ─────────────────────────────── (127,63)</pre>
+<p>Useful commands: <code>oled.text("hi", x, y)</code> (each letter is 8×8 pixels, so 16 letters fit on a line and 8 lines on the screen), <code>oled.pixel(x, y, 1)</code>, <code>oled.line(x1, y1, x2, y2, 1)</code>, <code>oled.rect(x, y, w, h, 1)</code>, <code>oled.fill_rect(...)</code>.</p>
+<p>It needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw
+oled = hw.oled(hw.i2c0())
+oled.fill(0)
+oled.text("Hello!", 0, 0)
+oled.rect(0, 20, 128, 44, 1)
+oled.fill_rect(60, 36, 8, 8, 1)
+oled.show()
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li><code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li>Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+</details>
+
 <h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "PCA9685 servo board",
+   "pins": [
+    "GND",
+    "OE",
+    "SCL",
+    "SDA",
+    "VCC",
+    "V+"
+   ],
+   "color": "#1b5e20",
+   "icon": "chip",
+   "iconColor": "#212121",
+   "width": 9,
+   "terminals": [
+    "V+",
+    "GND"
+   ],
+   "placeNote": "Leave OE and the pin header V+ unconnected. Servo power goes into the green screw terminal, NOT from the breadboard.",
+   "id": "pca",
+   "col": 24
+  },
+  {
+   "name": "Slide pot",
+   "pins": [
+    "A",
+    "W",
+    "B"
+   ],
+   "icon": "pot",
+   "placeNote": "A and B are the two ends of the track, W is the slider (wiper). Check your pot's labels.",
+   "id": "pot",
+   "col": 34
+  },
+  {
+   "name": "Button",
+   "pins": [
+    "1",
+    "2"
+   ],
+   "icon": "button",
+   "id": "btn",
+   "col": 40
+  },
+  {
+   "name": "SSD1306 OLED 128x64",
+   "pins": [
+    "GND",
+    "VCC",
+    "SCL",
+    "SDA"
+   ],
+   "icon": "oled",
+   "width": 8,
+   "height": 92,
+   "id": "oled",
+   "col": 46
+  }
+ ],
+ "wires": [
+  {
+   "to": "pca.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "pca.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "to": "oled.SDA",
+   "from": "pca.SDA",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "oled.SCL",
+   "from": "pca.SCL",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "pca.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "pca.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "oled.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "oled.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "pot.A",
+   "to": "+"
+  },
+  {
+   "from": "pot.B",
+   "to": "-"
+  },
+  {
+   "from": "pot.W",
+   "to": "GP26",
+   "note": "finger angle",
+   "color": "orange"
+  },
+  {
+   "from": "GP10",
+   "to": "btn.1",
+   "note": "button",
+   "color": "purple"
+  },
+  {
+   "from": "btn.2",
+   "to": "-"
+  }
+ ]
+}
+</script></div>
+<p><b>Off the breadboard (Dad checks this before power-on):</b></p>
+<ul><li>The 5–6 V servo supply goes into the PCA9685's green screw terminal: <b>+ to V+</b>, <b>− to GND</b>.</li><li>The 470 µF capacitor across that terminal: its stripe (−) to GND. Check it is rated at least 10 V.</li><li>Finger servos plug into channels <b>0–4</b> of the board: brown wire toward the board edge marked GND.</li><li>The servo supply never touches the breadboard rails or the Pico's VBUS. The grounds are joined through the PCA9685 board.</li></ul>
+<details class="hint"><summary>The same wiring as a table</summary>
 <div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>PCA9685 VCC / GND</td><td>3V3 / GND</td></tr><tr><td>PCA9685 V+ terminal</td><td>5-6 V servo supply</td></tr><tr><td>Finger servos</td><td>PCA9685 channels 0-4</td></tr><tr><td>Potentiometer wiper</td><td>GP26</td></tr><tr><td>Button</td><td>GP10 to GND</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Short press: next finger. Long press: save pose</li>
-  <li>Very long press: play all poses</li>
-  <li>Move smoothly between poses</li>
-  <li>Save poses to a file</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
-<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 18">
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p><b>Safe limits first.</b> A robot finger can only bend so far. If you command 0° and the finger hits its stop at 30°, the servo keeps pushing, gets hot, draws lots of current and may strip its gears. So before anything else you find, for <i>your</i> hand, the safe range, e.g. 40° to 140°, and the program never goes outside it.</p>
+<p><b>Poses.</b> A pose is just a list of 5 angles, one per finger: <code>[90, 40, 40, 140, 140]</code>. A recording is a list of poses.</p>
+<p><b>Smooth playback.</b> Jumping straight from one pose to the next is violent. Instead move in 30 small steps. At step s of 30, each finger is at:</p>
+<pre class="sketch">angle = start + (goal - start) * s / 30
+s = 0  -&gt; start          s = 15 -&gt; halfway          s = 30 -&gt; goal</pre>
+<p>Filling in the in-between values like this is called <b>interpolation</b>. Animators do it with "tweening".</p>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Find the safe limits, one finger at a time</h3>
+<p>With only finger 0 plugged in, run this and slide the pot slowly. Note the angle where the finger is fully open and fully closed <i>before</i> it strains (it buzzes or stops moving). Repeat for each finger. Use the smallest range that works for all fingers.</p>
+<script type="text/x-python">
+import hw, time
+from machine import ADC
+pca, pot = hw.PCA9685(hw.i2c0()), ADC(26)
+while True:
+    a = 40 + pot.read_u16() * 100 // 65535      # 40..140 degrees
+    pca.angle(0, a)
+    print(a)
+    time.sleep_ms(50)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+87
+</script>
+<h3>Step 2: Short or long press?</h3>
+<p>Measure how long the button was held: remember the time when it goes down, wait until it comes up, subtract.</p>
+<script type="text/x-python">
+import hw, time
+btn = hw.Button(10)
+while True:
+    if btn.down():
+        t = time.ticks_ms()
+        while btn.down():
+            time.sleep_ms(10)
+        held = time.ticks_diff(time.ticks_ms(), t)
+        print("held", held, "ms ->", "very long" if held > 2000 else "long" if held > 600 else "short")
+    time.sleep_ms(10)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+held 180 ms -> short
+held 950 ms -> long
+</script>
+<h3>Step 3: Interpolation with numbers</h3>
+<p>No hardware needed: watch one finger go from 40 to 140 in 5 steps.</p>
+<script type="text/x-python">
+start, goal = 40, 140
+for s in range(0, 6):
+    print(s, start + (goal - start) * s / 5)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+0 40.0
+1 60.0
+2 80.0
+3 100.0
+4 120.0
+5 140.0
+</script>
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: puppet</h3>
+<p>The pot moves the selected finger. A short press selects the next finger. The OLED shows finger number and angle.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Keep <code>pose = [90] * 5</code> and <code>finger = 0</code>. Each loop: <code>pose[finger] = ...</code> from the pot (inside YOUR safe limits), then send all 5 angles.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Next finger: <code>finger = (finger + 1) % 5</code>.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: record poses</h3>
+<p>A long press saves the current pose into a list <code>poses</code>. Show how many are saved.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>poses.append(pose[:])</code> - the <code>[:]</code> makes a copy. Without it, every saved pose would be the <i>same</i> list and change together!</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: play back smoothly</h3>
+<p>A very long press plays all saved poses, moving smoothly between them with 30 interpolation steps and a short pause at each pose.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>For each goal pose: remember <code>start = now[:]</code>, then for s in 1..30 compute every finger and send them, <code>sleep_ms(25)</code>.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: save to a file</h3>
+<p>Save the poses to <code>poses.txt</code> so they survive a restart, and load them when the program starts.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Write each pose as one line: <code>",".join(str(a) for a in p)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Reading: <code>[int(x) for x in line.split(",")]</code> for each line. Use <code>try/except OSError</code> for the first run when the file doesn't exist yet.</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>SSD1306 OLED screen:</b> <code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li><b>SSD1306 OLED screen:</b> Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 18">
 import hw, time
 from machine import ADC
 i2c = hw.i2c0()
