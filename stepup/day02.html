@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="2">
 <header class="hero"><div class="hero-inner">
@@ -20,29 +21,339 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day02.html">Day 2: Press the Button</a> first, then press “I finished Day 2” at the bottom of that page.</p></div>
 <div id="content" hidden>
 
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>reading a weather sensor</li><li>mapping a range of values onto LEDs (a formula you will use everywhere)</li><li>blending colours with maths</li><li>smoothing jumpy readings</li><li>remembering min and max</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>BME280</li>
   <li>12-LED ring</li>
   <li>SSD1306 OLED</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 BME280 weather sensor</summary>
+<p>A chip smaller than a grain of rice that measures <b>temperature</b> (°C), <b>air pressure</b> (hPa) and <b>humidity</b> (% relative humidity).</p>
+<p>Air pressure is the weight of all the air above you. It is about 1013 hPa at sea level and lower when you go higher up. It also moves slowly with the weather, which is why barometers can forecast.</p>
+<p><code>hw.BME280(i2c).read()</code> returns <code>(temperature, pressure, humidity)</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+bme = hw.BME280(hw.i2c0())
+while True:
+    t, p, h = bme.read()
+    print("%.2f C   %.1f hPa   %.0f %%" % (t, p, h))
+    time.sleep(1)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+22.41 C   998.6 hPa   41 %
+</script>
+<p><b>If it doesn't work:</b></p><ul><li><code>ENODEV</code>: yours may live at <code>0x77</code>. Use <code>hw.BME280(i2c, 0x77)</code>.</li><li>Humidity always 0? Some cheap boards are really a BMP280, which has no humidity sensor.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 SSD1306 OLED screen</summary>
+<p>A tiny screen of <b>128 × 64 pixels</b>. Each pixel is its own little light, on (1) or off (0).</p>
+<p>You never draw straight onto the screen. You draw into a copy in the Pico's memory, then <code>oled.show()</code> sends the whole picture in one go. That way you never see half-drawn frames. The usual pattern is: <code>oled.fill(0)</code> (wipe) → draw everything → <code>oled.show()</code>.</p>
+<pre class="sketch">(0,0) ───────── x grows right ──────── (127,0)
+  │
+  y grows DOWN (not up like in maths!)
+  │
+(0,63) ─────────────────────────────── (127,63)</pre>
+<p>Useful commands: <code>oled.text("hi", x, y)</code> (each letter is 8×8 pixels, so 16 letters fit on a line and 8 lines on the screen), <code>oled.pixel(x, y, 1)</code>, <code>oled.line(x1, y1, x2, y2, 1)</code>, <code>oled.rect(x, y, w, h, 1)</code>, <code>oled.fill_rect(...)</code>.</p>
+<p>It needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw
+oled = hw.oled(hw.i2c0())
+oled.fill(0)
+oled.text("Hello!", 0, 0)
+oled.rect(0, 20, 128, 44, 1)
+oled.fill_rect(60, 36, 8, 8, 1)
+oled.show()
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li><code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li>Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 12-LED ring (addressable LEDs)</summary>
+<p>Each of the 12 LEDs contains a tiny chip and three LEDs (red, green, blue). They are chained: data goes into <b>DIN</b> of the first LED. Each LED keeps the first colour it receives and passes the rest along. It is like passing a stack of notes down a row of desks, where everyone takes the top one.</p>
+<p>In code the ring is a list: <code>ring[0] = (30, 0, 0)</code> makes LED 0 red. The numbers are (red, green, blue), each 0 to 255. <b>Nothing changes until <code>ring.write()</code></b>, which sends the whole stack. LEDs are counted from <b>0 to 11</b>, not 1 to 12.</p>
+<p>Keep brightness low (about 30). It is still bright, and at full white every LED draws about 60 mA, which would be too much for USB power.</p>
+<p>The LEDs need 5 V, so the ring's 5V wire goes to <b>VBUS</b> (5 V straight from the USB cable).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+ring = hw.ring()
+for i in range(12):
+    ring.fill((0, 0, 0))
+    ring[i] = (0, 0, 30)
+    ring.write()
+    time.sleep(0.2)
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li>Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li>Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+</details>
+
 <h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "BME280 sensor",
+   "pins": [
+    "VIN",
+    "GND",
+    "SCL",
+    "SDA"
+   ],
+   "color": "#4a148c",
+   "icon": "chip",
+   "iconColor": "#cfd8dc",
+   "id": "bme",
+   "col": 24
+  },
+  {
+   "name": "SSD1306 OLED 128x64",
+   "pins": [
+    "GND",
+    "VCC",
+    "SCL",
+    "SDA"
+   ],
+   "icon": "oled",
+   "width": 8,
+   "height": 92,
+   "id": "oled",
+   "col": 32
+  },
+  {
+   "name": "12-LED ring",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "The ring has wires, not legs: push each wire into a hole of that column (or use jumper wires).",
+   "id": "ring",
+   "col": 40
+  }
+ ],
+ "wires": [
+  {
+   "to": "bme.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "bme.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "to": "oled.SDA",
+   "from": "bme.SDA",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "oled.SCL",
+   "from": "bme.SCL",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "bme.VIN",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "bme.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "oled.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "oled.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "GP16",
+   "to": "ring.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "VBUS",
+   "to": "ring.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "ring.GND",
+   "to": "-"
+  }
+ ]
+}
+</script></div>
+
+<details class="hint"><summary>The same wiring as a table</summary>
 <div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Map temperature to number of lit LEDs</li>
-  <li>Blend colour from blue to red</li>
-  <li>Smooth the reading so LEDs do not flicker</li>
-  <li>Remember and mark today&#x27;s minimum and maximum</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
-<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 2">
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p>The key skill today is <b>mapping</b>: turning a number from one range into another range. You will use it in almost every project.</p>
+<p>Say your room is between 18 °C (cold) and 30 °C (hot), and you have 12 LEDs. First turn the temperature into a <b>fraction</b> from 0 to 1:</p>
+<pre class="sketch">frac = (temp - LOW) / (HIGH - LOW)
+
+temp = 18  -&gt;  (18 - 18) / 12 = 0.0    (cold end)
+temp = 24  -&gt;  (24 - 18) / 12 = 0.5    (halfway)
+temp = 30  -&gt;  (30 - 18) / 12 = 1.0    (hot end)</pre>
+<p>Once you have a fraction, everything is easy: <code>frac * 12</code> LEDs, <code>frac * 30</code> red, <code>(1 - frac) * 30</code> blue. That is how a colour slides from blue to red.</p>
+<p>The second skill is <b>smoothing</b>. Sensors wobble a little, which makes LEDs flicker between two values. The fix: don't jump to each new reading, move only part of the way toward it:</p>
+<pre class="sketch">smooth = smooth + 0.2 * (reading - smooth)</pre>
+<p>If smooth is 20 and the reading is 25, smooth moves 20 % of the gap: to 21. Next time to 21.8, then 22.4... It glides toward the real value and ignores single wobbles. Small number = smoother but slower.</p>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Read the sensor</h3>
+<p>Breathe gently on the sensor (not wet!) and watch temperature and humidity rise.</p>
+<script type="text/x-python">
+import hw, time
+bme = hw.BME280(hw.i2c0())
+while True:
+    t, p, h = bme.read()
+    print("%.2f C  %.1f hPa  %.0f %%" % (t, p, h))
+    time.sleep(1)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+22.41 C  998.6 hPa  41 %
+</script>
+<h3>Step 2: Map to a fraction</h3>
+<p>Print the fraction from the idea above. Change LOW and HIGH so your room sits somewhere in the middle. What happens if the temperature goes below LOW? <code>hw.clamp(x, 0, 1)</code> stops the fraction leaving 0..1.</p>
+<script type="text/x-python">
+import hw, time
+bme = hw.BME280(hw.i2c0())
+LOW, HIGH = 18.0, 30.0
+while True:
+    t = bme.read()[0]
+    frac = hw.clamp((t - LOW) / (HIGH - LOW), 0, 1)
+    print("%.2f C  ->  frac %.2f  ->  %d LEDs" % (t, frac, 1 + int(frac * 11)))
+    time.sleep(1)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+22.40 C  ->  frac 0.37  ->  5 LEDs
+</script>
+<h3>Step 3: Light the bar</h3>
+<p><code>hw.bar(ring, n, colour)</code> lights the first n LEDs. We always light at least 1 so you can see it is on. The colour uses the fraction: more red when hot, more blue when cold.</p>
+<script type="text/x-python">
+import hw, time
+bme, ring = hw.BME280(hw.i2c0()), hw.ring()
+LOW, HIGH = 18.0, 30.0
+while True:
+    t = bme.read()[0]
+    frac = hw.clamp((t - LOW) / (HIGH - LOW), 0, 1)
+    colour = (int(30 * frac), 0, int(30 * (1 - frac)))
+    hw.bar(ring, 1 + int(frac * 11), colour)
+    time.sleep(0.5)
+</script>
+
+<h3>Step 4: Smooth it</h3>
+<p>Now print the raw reading next to the smoothed one. Breathe on the sensor and watch smooth follow more slowly. Try 0.05 and 0.5 instead of 0.2.</p>
+<script type="text/x-python">
+import hw, time
+bme = hw.BME280(hw.i2c0())
+smooth = bme.read()[0]          # start at the first reading
+while True:
+    t = bme.read()[0]
+    smooth = smooth + 0.2 * (t - smooth)
+    print("raw %.2f   smooth %.2f" % (t, smooth))
+    time.sleep(0.5)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+raw 22.47   smooth 22.43
+</script>
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: light thermometer</h3>
+<p>Combine steps 3 and 4: the ring shows the <i>smoothed</i> temperature. Add the OLED showing temperature and humidity in big friendly lines.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Keep one loop: read → smooth → map → ring → OLED → sleep.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p><code>oled.text("Temp %.1f C" % smooth, 0, 0)</code></p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: min and max</h3>
+<p>Remember the lowest and highest smoothed temperature since the program started. Show them on the OLED.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Before the loop: <code>lo = hi = smooth</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>In the loop: <code>lo = min(lo, smooth)</code> and <code>hi = max(hi, smooth)</code>.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: mark them on the ring</h3>
+<p>Draw the bar, then paint one white LED where the minimum is and one where the maximum is.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Use the same mapping for lo and hi: <code>i = int(frac_of_lo * 11)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Draw the bar with plain <code>ring[i] = ...</code> assignments instead of <code>hw.bar</code>, set the two marks, and call <code>ring.write()</code> once at the end.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: a temperature graph</h3>
+<p>Keep the last 128 smoothed readings in a list and draw them as a graph on the OLED, one pixel column per reading. Make it scroll.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>history.append(smooth)</code> then <code>history = history[-128:]</code> keeps only the newest 128.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Map each value to a y pixel with the same fraction trick, but remember y grows downwards: <code>y = 63 - int(frac * 40)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 3</summary>
+<p>Find the lowest and highest values in the list (<code>min(history)</code>, <code>max(history)</code>) and use them as LOW and HIGH, so the graph always fills the screen.</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>BME280 weather sensor:</b> <code>ENODEV</code>: yours may live at <code>0x77</code>. Use <code>hw.BME280(i2c, 0x77)</code>.</li><li><b>BME280 weather sensor:</b> Humidity always 0? Some cheap boards are really a BMP280, which has no humidity sensor.</li><li><b>SSD1306 OLED screen:</b> <code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li><b>SSD1306 OLED screen:</b> Nothing on screen: did you call <code>oled.show()</code>?</li><li><b>12-LED ring (addressable LEDs):</b> Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li><b>12-LED ring (addressable LEDs):</b> Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 2">
 import hw, time
 i2c = hw.i2c0()
 bme, oled, ring = hw.BME280(i2c), hw.oled(i2c), hw.ring()

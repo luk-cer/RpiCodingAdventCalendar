@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="22">
 <header class="hero"><div class="hero-inner">
@@ -20,30 +21,356 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day22.html">Day 22: Infrared Remote</a> first, then press “I finished Day 22” at the bottom of that page.</p></div>
 <div id="content" hidden>
 
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>how a device joins Wi-Fi and gets an IP address</li><li>what a web server is</li><li>the HTTP request and response</li><li>using the URL to send commands</li><li>a server that never stops the LEDs</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>12-LED ring</li>
   <li>light strand</li>
   <li>2 addressable RGB LEDs</li>
   <li>BME280</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
-<h2><span class="em">🔌</span>Wiring</h2>
-<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr><tr><td>RGB LEDs DIN (chained)</td><td>GP22</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Serve a web page from the Pico W</li>
-  <li>Buttons choose colour and mode</li>
-  <li>Show room temperature on the page</li>
-  <li>Add a colour picker and save favourites</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 12-LED ring (addressable LEDs)</summary>
+<p>Each of the 12 LEDs contains a tiny chip and three LEDs (red, green, blue). They are chained: data goes into <b>DIN</b> of the first LED. Each LED keeps the first colour it receives and passes the rest along. It is like passing a stack of notes down a row of desks, where everyone takes the top one.</p>
+<p>In code the ring is a list: <code>ring[0] = (30, 0, 0)</code> makes LED 0 red. The numbers are (red, green, blue), each 0 to 255. <b>Nothing changes until <code>ring.write()</code></b>, which sends the whole stack. LEDs are counted from <b>0 to 11</b>, not 1 to 12.</p>
+<p>Keep brightness low (about 30). It is still bright, and at full white every LED draws about 60 mA, which would be too much for USB power.</p>
+<p>The LEDs need 5 V, so the ring's 5V wire goes to <b>VBUS</b> (5 V straight from the USB cable).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+ring = hw.ring()
+for i in range(12):
+    ring.fill((0, 0, 0))
+    ring[i] = (0, 0, 30)
+    ring.write()
+    time.sleep(0.2)
+</script>
 
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 22">
+<p><b>If it doesn't work:</b></p><ul><li>Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li>Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 Light strand (15 addressable LEDs)</summary>
+<p>The same kind of chained LEDs as the ring, on a wire. It works exactly the same way: <code>strand[i] = (r, g, b)</code>, then <code>strand.write()</code>. <code>strand.n</code> tells you how many LEDs it has.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+strand = hw.strand()
+for i in range(strand.n):
+    strand[i] = hw.wheel(i * 256 // strand.n)
+strand.write()
+</script>
+
+</details>
+<details class="hint partbox"><summary>🔍 Two 10 mm addressable RGB LEDs</summary>
+<p>Two single LEDs with the same chip inside as the ring. Chain them (DOUT of the first to DIN of the second) and drive them as a list of 2: <code>NeoPixel(Pin(22), 2)</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin
+from neopixel import NeoPixel
+pair = NeoPixel(Pin(22), 2)
+pair[0] = (30, 0, 0)
+pair[1] = (0, 0, 30)
+pair.write()
+</script>
+
+</details>
+<details class="hint partbox"><summary>🔍 BME280 weather sensor</summary>
+<p>A chip smaller than a grain of rice that measures <b>temperature</b> (°C), <b>air pressure</b> (hPa) and <b>humidity</b> (% relative humidity).</p>
+<p>Air pressure is the weight of all the air above you. It is about 1013 hPa at sea level and lower when you go higher up. It also moves slowly with the weather, which is why barometers can forecast.</p>
+<p><code>hw.BME280(i2c).read()</code> returns <code>(temperature, pressure, humidity)</code>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+bme = hw.BME280(hw.i2c0())
+while True:
+    t, p, h = bme.read()
+    print("%.2f C   %.1f hPa   %.0f %%" % (t, p, h))
+    time.sleep(1)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+22.41 C   998.6 hPa   41 %
+</script>
+<p><b>If it doesn't work:</b></p><ul><li><code>ENODEV</code>: yours may live at <code>0x77</code>. Use <code>hw.BME280(i2c, 0x77)</code>.</li><li>Humidity always 0? Some cheap boards are really a BMP280, which has no humidity sensor.</li></ul>
+</details>
+
+<h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "BME280 sensor",
+   "pins": [
+    "VIN",
+    "GND",
+    "SCL",
+    "SDA"
+   ],
+   "color": "#4a148c",
+   "icon": "chip",
+   "iconColor": "#cfd8dc",
+   "id": "bme",
+   "col": 24
+  },
+  {
+   "name": "12-LED ring",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "The ring has wires, not legs: push each wire into a hole of that column (or use jumper wires).",
+   "id": "ring",
+   "col": 31
+  },
+  {
+   "name": "Light strand",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "Strand wires go into this column, like the ring.",
+   "id": "strand",
+   "col": 38
+  },
+  {
+   "name": "2 RGB LEDs",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "These two LEDs are chained: the DOUT leg of the first goes to the DIN leg of the second, and both share 5V and GND. Check the Let it Glow leaflet for which leg is which.",
+   "id": "rgb",
+   "col": 44
+  }
+ ],
+ "wires": [
+  {
+   "to": "bme.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "bme.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "bme.VIN",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "bme.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "GP16",
+   "to": "ring.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "VBUS",
+   "to": "ring.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "ring.GND",
+   "to": "-"
+  },
+  {
+   "from": "GP17",
+   "to": "strand.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "ring.5V",
+   "to": "strand.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "strand.GND",
+   "to": "-"
+  },
+  {
+   "from": "GP22",
+   "to": "rgb.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "strand.5V",
+   "to": "rgb.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "rgb.GND",
+   "to": "-"
+  }
+ ]
+}
+</script></div>
+
+<details class="hint"><summary>The same wiring as a table</summary>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr><tr><td>RGB LEDs DIN (chained)</td><td>GP22</td></tr></table></div>
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p>When you open a web page, your browser sends a short text message (an <b>HTTP request</b>) to a computer, the <b>server</b>, and the server sends text back (the <b>response</b>, usually HTML). Today the Pico W <i>is</i> the server.</p>
+<pre class="sketch">Phone:  GET /red HTTP/1.1          &lt;- &quot;please give me the page /red&quot;
+Pico:   HTTP/1.0 200 OK            &lt;- &quot;OK, here it comes&quot;
+        Content-Type: text/html
+        &lt;h1&gt;22.4 C&lt;/h1&gt; &lt;a href=&quot;/blue&quot;&gt;blue&lt;/a&gt; ...</pre>
+<p>The part after the <code>/</code> is the <b>path</b>, and you can use it as a command: when the Pico gets <code>/red</code>, it sets the LEDs red <i>and</i> sends back the page. Each link on the page is just a link to another path.</p>
+<p>To be found, the Pico joins your Wi-Fi and gets an <b>IP address</b> like <code>192.168.1.57</code>: its house number on your home network. You type that into your phone's browser (phone on the same Wi-Fi).</p>
+<p><b>Never stop the lights.</b> Waiting for a phone can take forever. So the server waits only 0.05 seconds (<code>settimeout</code>), then goes back to animating the LEDs, then checks again.</p>
+<div class="warn"><p>Your Wi-Fi password is in the program. Never upload that file anywhere or share a screenshot of it.</p></div>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Join the Wi-Fi</h3>
+<p>Put in your Wi-Fi name and password. It prints the Pico's address when connected (Wi-Fi only works with the Pico <b>W</b>).</p>
+<script type="text/x-python">
+import network, time
+SSID, PASSWORD = "your-wifi", "your-password"
+wlan = network.WLAN(network.STA_IF)
+wlan.active(True)
+wlan.connect(SSID, PASSWORD)
+while not wlan.isconnected():
+    print("connecting...")
+    time.sleep(1)
+print("My address:", wlan.ifconfig()[0])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+connecting...
+My address: 192.168.1.57
+</script>
+<h3>Step 2: The smallest web server</h3>
+<p>Run it (after step 1, in the same program or with the Wi-Fi code above it), then open <code>http://</code> + the address on your phone. Every visit prints the request the browser sent: look at the first line!</p>
+<script type="text/x-python">
+import network, socket, time
+SSID, PASSWORD = "your-wifi", "your-password"
+wlan = network.WLAN(network.STA_IF)
+wlan.active(True)
+wlan.connect(SSID, PASSWORD)
+while not wlan.isconnected():
+    time.sleep(0.5)
+print("Open http://" + wlan.ifconfig()[0])
+server = socket.socket()
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("0.0.0.0", 80))
+server.listen(2)
+while True:
+    client, _ = server.accept()                   # waits for a visitor
+    request = client.recv(1024)
+    print(request.split(b"\r\n")[0])           # the first line, e.g. b'GET /red HTTP/1.1'
+    client.send("HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n<h1>Hello from the Pico!</h1>")
+    client.close()
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+Open http://192.168.1.57
+b'GET / HTTP/1.1'
+</script>
+<h3>Step 3: Get the path out</h3>
+<p>The first line is split by spaces: <code>GET</code>, the path, the version. Item 1 is the path. Try it with a fake request:</p>
+<script type="text/x-python">
+request = b"GET /red HTTP/1.1\r\nHost: 192.168.1.57\r\n"
+path = request.split(b" ")[1].decode().strip("/")
+print(path)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+red
+</script>
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: colour buttons</h3>
+<p>The page shows links for red, green, blue and off. Visiting a link sets the ring to that colour.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>COLOURS = {"red": (30, 0, 0), ...}</code>. If <code>path in COLOURS</code>, fill the ring.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Build the links: <code>" ".join('&lt;a href="/{0}"&gt;{0}&lt;/a&gt;'.format(c) for c in COLOURS)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 3</summary>
+<p>Add <code>&lt;meta name=viewport content='width=device-width'&gt;</code> at the start of the page so it looks right on a phone.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: never block</h3>
+<p>Add a rainbow mode that animates all three LED sets, and keep it animating even when nobody visits.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>server.settimeout(0.05)</code> then <code>try: client, _ = server.accept()</code> <code>except OSError: client = None</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Animate every loop, whether or not there was a visitor.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: show the temperature</h3>
+<p>Put the BME280's temperature in big letters at the top of the page.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>"&lt;h1&gt;%.1f C&lt;/h1&gt;" % bme.read()[0]</code>.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: colour picker</h3>
+<p>Add an HTML colour picker. The browser sends something like <code>/set?c=%23ff8800</code>; take the six hex digits and turn them into (r, g, b), scaled down to a safe brightness.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>&lt;form action=/set&gt;&lt;input type=color name=c&gt;&lt;button&gt;Set&lt;/button&gt;&lt;/form&gt;</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>The hex digits come after <code>%23</code> (that's an encoded <code>#</code>). <code>int("ff", 16)</code> is 255.</p>
+</details>
+<details class="hint"><summary>Hint 3</summary>
+<p>Scale each colour: <code>v * 30 // 255</code>.</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>12-LED ring (addressable LEDs):</b> Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li><b>12-LED ring (addressable LEDs):</b> Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li><li><b>BME280 weather sensor:</b> <code>ENODEV</code>: yours may live at <code>0x77</code>. Use <code>hw.BME280(i2c, 0x77)</code>.</li><li><b>BME280 weather sensor:</b> Humidity always 0? Some cheap boards are really a BMP280, which has no humidity sensor.</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 22">
 import hw, time, network, socket
 from machine import Pin
 from neopixel import NeoPixel

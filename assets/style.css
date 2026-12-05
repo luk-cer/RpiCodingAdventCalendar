@@ -239,3 +239,9 @@ footer.site { color: var(--muted); font-size: .85rem; text-align: center; margin
 
 /* step-up unlock button */
 .stepup-btn { font: inherit; font-weight: 700; cursor: pointer; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--gold); background: var(--gold-soft); color: var(--ink); }
+
+/* step-up guides */
+pre.sketch { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: .85rem; line-height: 1.35; }
+.mission { margin: 1em 0; }
+.mission h3 { margin-top: .2em; }
+.partbox > summary { font-weight: 700; }

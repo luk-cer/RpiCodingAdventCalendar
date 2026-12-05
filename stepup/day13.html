@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/stepup.js"></script>
+<script src="../assets/breadboard.js"></script>
 </head>
 <body data-stepup="13">
 <header class="hero"><div class="hero-inner">
@@ -20,29 +21,315 @@
 <div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day13.html">Day 13: Present Door Alarm</a> first, then press “I finished Day 13” at the bottom of that page.</p></div>
 <div id="content" hidden>
 
+<h2><span class="em">🎯</span>What you'll learn</h2>
+<ul><li>how a rotary encoder counts clicks</li><li>interrupts: code that runs by itself</li><li>menus and apps as states</li><li>the golden rule: never block the main loop</li></ul>
+<div class="tip"><p><b>Getting stuck is part of it.</b> Nobody builds this right the first time: engineers spend most of their day finding out why something doesn't work <i>yet</i>. Go one step at a time, test each part alone before combining, and use the hints. Using a hint isn't cheating; it's how everyone learns.</p></div>
 <h2><span class="em">🧰</span>Parts for this challenge</h2>
 <ul class="parts">
-  <li>Pico W + breadboard</li>
+  <li>Pico W + breadboard + jumper wires</li>
   <li>rotary encoder (KY-040)</li>
   <li>SSD1306 OLED</li>
   <li>12-LED ring</li>
 </ul>
-<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔍</span>How the parts work</h2>
+<p>Open each box for a part you haven't used before. Read it, then run its quick test on its own. When every part passes its test, wiring problems are already out of the way.</p>
+<details class="hint partbox"><summary>🔍 hw.py: your toolbox</summary>
+<p>Each chip has its own rulebook (a <i>datasheet</i>) full of register numbers. Reading that is a great skill for later, but today you want to build. So <code>hw.py</code> wraps each part in a few friendly lines, for example <code>hw.MPU6050(i2c).read()</code>.</p>
+<ul><li>Save <a href="lib/hw.py">hw.py</a> onto the Pico once: open it in Thonny, then <i>File → Save as → Raspberry Pi Pico</i>, name <code>hw.py</code>.</li><li>Then any program can say <code>import hw</code>.</li><li>Curious? Open it. It is ordinary Python, and every function is short.</li></ul>
+<p><b>Every step below is a complete program.</b> Paste it into a new Thonny file, press Run (F5), stop with the red Stop button. Read the explanation <i>before</i> you run it, and guess what will happen. Guessing first is how your brain learns fastest.</p>
+</details>
+<details class="hint partbox"><summary>🔍 I2C: many parts on two wires</summary>
+<p>Most parts in these challenges talk <b>I2C</b> (say "I-squared-C"). It needs just two signal wires, and <i>all</i> I2C parts share the same two:</p>
+<ul><li><b>SDA</b> (data) carries the bits, on GP4.</li><li><b>SCL</b> (clock) ticks so both sides know when to read each bit, on GP5.</li></ul>
+<p>How can three parts share one wire without chaos? Every I2C part has an <b>address</b>, a number like <code>0x3c</code>. Think of one street with several houses: the Pico shouts "house 0x68, tell me your tilt!" and only that house answers. The <code>0x</code> just means the number is written in hexadecimal: <code>0x3c</code> is 60.</p>
+<p>Common addresses: OLED <code>0x3c</code>, MPU6050 <code>0x68</code>, BME280 <code>0x76</code> (sometimes <code>0x77</code>), AHT20 <code>0x38</code>, ADS1115 <code>0x48</code>, PCA9685 <code>0x40</code> (and <code>0x70</code>), distance sensors <code>0x29</code>, LCD <code>0x27</code> or <code>0x3f</code>.</p>
+<p><b>Your first move with any I2C circuit: scan.</b> If a part is missing from the list, the problem is the wiring, not your program.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+from machine import Pin, I2C
+i2c = I2C(0, sda=Pin(4), scl=Pin(5))
+print([hex(a) for a in i2c.scan()])
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+['0x3c', '0x68']   <- your list depends on what is plugged in
+</script>
+<p><b>If it doesn't work:</b></p><ul><li>Empty list <code>[]</code>: SDA and SCL swapped, a part has no power, or a loose wire.</li><li><code>OSError: [Errno 5] EIO</code> or <code>[Errno 19] ENODEV</code>: the program asked for an address that did not answer. Run the scan.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 Rotary encoder (KY-040)</summary>
+<p>A knob that turns forever and clicks. Inside are two switches, CLK and DT, that open and close as it turns, slightly out of step. Turn right and CLK changes first; turn left and DT changes first. Watching which one goes first tells the direction.</p>
+<p><code>hw.Encoder()</code> uses an <b>interrupt</b>: whenever CLK falls, the Pico briefly stops what it is doing, checks DT, and adds or subtracts 1 from <code>enc.pos</code>. Your program can simply read <code>enc.pos</code> whenever it wants. Pushing the knob is a button: <code>enc.sw.pressed()</code>.</p>
+<p>Connect + to <b>3V3</b> (never 5 V).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+enc = hw.Encoder()
+while True:
+    print(enc.pos, "pressed" if enc.sw.down() else "")
+    time.sleep(0.1)
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li>Counts the wrong way? Swap CLK and DT wires, or use <code>-enc.pos</code>.</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 SSD1306 OLED screen</summary>
+<p>A tiny screen of <b>128 × 64 pixels</b>. Each pixel is its own little light, on (1) or off (0).</p>
+<p>You never draw straight onto the screen. You draw into a copy in the Pico's memory, then <code>oled.show()</code> sends the whole picture in one go. That way you never see half-drawn frames. The usual pattern is: <code>oled.fill(0)</code> (wipe) → draw everything → <code>oled.show()</code>.</p>
+<pre class="sketch">(0,0) ───────── x grows right ──────── (127,0)
+  │
+  y grows DOWN (not up like in maths!)
+  │
+(0,63) ─────────────────────────────── (127,63)</pre>
+<p>Useful commands: <code>oled.text("hi", x, y)</code> (each letter is 8×8 pixels, so 16 letters fit on a line and 8 lines on the screen), <code>oled.pixel(x, y, 1)</code>, <code>oled.line(x1, y1, x2, y2, 1)</code>, <code>oled.rect(x, y, w, h, 1)</code>, <code>oled.fill_rect(...)</code>.</p>
+<p>It needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw
+oled = hw.oled(hw.i2c0())
+oled.fill(0)
+oled.text("Hello!", 0, 0)
+oled.rect(0, 20, 128, 44, 1)
+oled.fill_rect(60, 36, 8, 8, 1)
+oled.show()
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li><code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li>Nothing on screen: did you call <code>oled.show()</code>?</li></ul>
+</details>
+<details class="hint partbox"><summary>🔍 12-LED ring (addressable LEDs)</summary>
+<p>Each of the 12 LEDs contains a tiny chip and three LEDs (red, green, blue). They are chained: data goes into <b>DIN</b> of the first LED. Each LED keeps the first colour it receives and passes the rest along. It is like passing a stack of notes down a row of desks, where everyone takes the top one.</p>
+<p>In code the ring is a list: <code>ring[0] = (30, 0, 0)</code> makes LED 0 red. The numbers are (red, green, blue), each 0 to 255. <b>Nothing changes until <code>ring.write()</code></b>, which sends the whole stack. LEDs are counted from <b>0 to 11</b>, not 1 to 12.</p>
+<p>Keep brightness low (about 30). It is still bright, and at full white every LED draws about 60 mA, which would be too much for USB power.</p>
+<p>The LEDs need 5 V, so the ring's 5V wire goes to <b>VBUS</b> (5 V straight from the USB cable).</p>
+<p><b>Quick test:</b></p>
+<script type="text/x-python">
+import hw, time
+ring = hw.ring()
+for i in range(12):
+    ring.fill((0, 0, 0))
+    ring[i] = (0, 0, 30)
+    ring.write()
+    time.sleep(0.2)
+</script>
+
+<p><b>If it doesn't work:</b></p><ul><li>Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li>Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+</details>
+
 <h2><span class="em">🔌</span>Wiring</h2>
+<p>Unplug the USB cable while you wire, and clear the basic project's wiring first. Press <b>Next ▶</b> to add one part or wire at a time. <b>Blue</b> is always I2C data (SDA), <b>yellow</b> I2C clock (SCL), <b>red</b> power and <b>black</b> ground.</p>
+<div class="breadboard"><script type="application/json">
+{
+ "modules": [
+  {
+   "name": "KY-040 Rotary encoder",
+   "pins": [
+    "CLK",
+    "DT",
+    "SW",
+    "+",
+    "GND"
+   ],
+   "icon": "encoder",
+   "id": "enc",
+   "col": 24
+  },
+  {
+   "name": "SSD1306 OLED 128x64",
+   "pins": [
+    "GND",
+    "VCC",
+    "SCL",
+    "SDA"
+   ],
+   "icon": "oled",
+   "width": 8,
+   "height": 92,
+   "id": "oled",
+   "col": 33
+  },
+  {
+   "name": "12-LED ring",
+   "pins": [
+    "DIN",
+    "5V",
+    "GND"
+   ],
+   "icon": "rgb",
+   "placeNote": "The ring has wires, not legs: push each wire into a hole of that column (or use jumper wires).",
+   "id": "ring",
+   "col": 41
+  }
+ ],
+ "wires": [
+  {
+   "from": "GP19",
+   "to": "enc.CLK",
+   "note": "CLK",
+   "color": "orange"
+  },
+  {
+   "from": "GP20",
+   "to": "enc.DT",
+   "note": "DT",
+   "color": "green"
+  },
+  {
+   "from": "GP21",
+   "to": "enc.SW",
+   "note": "push",
+   "color": "purple"
+  },
+  {
+   "from": "enc.+",
+   "to": "+",
+   "note": "3.3 V"
+  },
+  {
+   "from": "enc.GND",
+   "to": "-"
+  },
+  {
+   "to": "oled.SDA",
+   "from": "GP4",
+   "color": "blue",
+   "note": "SDA (data)"
+  },
+  {
+   "to": "oled.SCL",
+   "from": "GP5",
+   "color": "yellow",
+   "note": "SCL (clock)"
+  },
+  {
+   "from": "oled.VCC",
+   "to": "+",
+   "note": "3.3 V power"
+  },
+  {
+   "from": "oled.GND",
+   "to": "-",
+   "note": "ground"
+  },
+  {
+   "from": "GP16",
+   "to": "ring.DIN",
+   "color": "green",
+   "note": "LED data"
+  },
+  {
+   "from": "VBUS",
+   "to": "ring.5V",
+   "color": "red",
+   "note": "5 V from USB"
+  },
+  {
+   "from": "ring.GND",
+   "to": "-"
+  }
+ ]
+}
+</script></div>
+
+<details class="hint"><summary>The same wiring as a table</summary>
 <div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Rotary encoder CLK / DT / SW</td><td>GP19 / GP20 / GP21 (+ to 3V3, GND)</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
-<h2><span class="em">🏆</span>Your mission</h2>
-<ol>
-  <li>Scroll a menu with the knob</li>
-  <li>Press to open and close apps</li>
-  <li>Keep animations running while menus work</li>
-  <li>Add your own app: a stopwatch</li>
-</ol>
-<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
-<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
-<details>
-<summary>Stuck? Show the starter code (spoiler)</summary>
-<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
-<script type="text/x-python" data-title="Starter · step-up 13">
+</details>
+<h2><span class="em">💡</span>The big idea</h2>
+<p>Your phone runs animations, checks the touchscreen and plays music, all "at once". The secret: it does a <b>tiny bit of each job, very often</b>. No job is ever allowed to wait for a long time. If one did (say, <code>time.sleep(5)</code>), everything else would freeze.</p>
+<p>Your mini OS follows the same rule. The main loop runs about 50 times a second. Each time round it:</p>
+<ol><li>checks the knob and button,</li><li>draws one frame of whatever is on screen,</li><li>waits only 20 ms.</li></ol>
+<p>Animations work by using a counter, <code>tick</code>, that goes up by 1 every loop. An LED pattern drawn with <code>tick</code> in the formula moves a little each frame, like a flip-book.</p>
+<p>What decides <i>what</i> is drawn? A variable <code>app</code>: <code>None</code> means "show the menu", a number means "that app is open". That is a state machine again (Step-up 7).</p>
+<h2><span class="em">🪜</span>Build it step by step</h2>
+<p>Each step is a complete little program: paste it into a new file in Thonny, press Run, and stop it with the red Stop button. <b>Before running, guess what will happen.</b> Then check.</p>
+<h3>Step 1: Count the clicks</h3>
+<p>Turn the knob both ways and press it. The counting happens inside an <i>interrupt</i>: the Pico pauses your loop for a microsecond whenever the knob clicks, so even fast turns are never missed.</p>
+<script type="text/x-python">
+import hw, time
+enc = hw.Encoder()
+while True:
+    print(enc.pos, "PRESSED" if enc.sw.down() else "")
+    time.sleep(0.1)
+</script>
+<p class="muted">You should see something like:</p>
+<script type="text/x-output">
+3
+4
+5 PRESSED
+</script>
+<h3>Step 2: A menu</h3>
+<p><code>enc.pos % len(APPS)</code> turns any count into 0..3, so turning past the end wraps round to the start. The <code>&gt;</code> marks the selected line.</p>
+<script type="text/x-python">
+import hw, time
+i2c = hw.i2c0()
+oled, enc = hw.oled(i2c), hw.Encoder()
+APPS = ["Rainbow", "Lamp", "Spinner", "About"]
+while True:
+    sel = enc.pos % len(APPS)
+    oled.fill(0)
+    for i, name in enumerate(APPS):
+        oled.text((">" if i == sel else " ") + name, 0, i * 14)
+    oled.show()
+    time.sleep_ms(20)
+</script>
+
+<h3>Step 3: An animation that never blocks</h3>
+<p>The rainbow moves because <code>tick</code> changes every frame. No <code>for</code> loop that waits: every frame is drawn from scratch from the current tick.</p>
+<script type="text/x-python">
+import hw, time
+ring = hw.ring()
+tick = 0
+while True:
+    tick += 1
+    for i in range(12):
+        ring[i] = hw.wheel(i * 21 + tick * 4)
+    ring.write()
+    time.sleep_ms(20)
+</script>
+
+
+<h2><span class="em">🏆</span>Missions</h2>
+<p>Do them in order: each level builds on the one before. Try for a while before opening a hint, and open hints one at a time. The boss levels are hard on purpose. Finishing Level 1 and 2 is already a real achievement.</p>
+<div class="card mission"><h3>Level 1: open and close apps</h3>
+<p>Combine steps 2 and 3. Pressing the knob in the menu opens the selected app; pressing again goes back to the menu. Only the Rainbow app needs to work for now.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p><code>app = None</code> at the start. On press: <code>app = sel if app is None else None</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Draw: <code>if app is None:</code> menu, <code>elif app == 0:</code> rainbow, ... Clear the ring in the menu.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 2: Lamp and Spinner</h3>
+<p>In Lamp, turning the knob sets brightness (warm white). In Spinner, one LED runs round the ring and the knob sets its speed.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Lamp: <code>level = hw.clamp(enc.pos, 0, 40)</code>, colour <code>(level, level * 2 // 3, level // 4)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Spinner: the lit LED is <code>(tick // slowness) % 12</code>. Bigger slowness = slower.</p>
+</details>
+<details class="hint"><summary>Hint 3</summary>
+<p>When opening an app, set <code>enc.pos</code> to a sensible start value; when going back to the menu, set it back to <code>sel</code>.</p>
+</details>
+</div>
+<div class="card mission"><h3>Level 3: a stopwatch app</h3>
+<p>Add a fifth app: press to start, press to stop, show the time with tenths of a second. Pressing in the stopwatch must <i>not</i> leave the app, so use a long press (over 1 second) to exit.</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Store <code>started = time.ticks_ms()</code> and <code>running = True</code>. Shown time = <code>ticks_diff(now, started)</code>.</p>
+</details>
+<details class="hint"><summary>Hint 2</summary>
+<p>Long press: remember when the button went down, and act when it comes up, depending on how long it was held.</p>
+</details>
+</div>
+<div class="card mission"><h3>Boss level: your own app</h3>
+<p>Design one more app yourself: a dice, a reaction test, a pomodoro timer... Plan it on paper first: what does the knob do, what does a press do, what is drawn?</p>
+<details class="hint"><summary>Hint 1</summary>
+<p>Keep the golden rule: no long sleeps inside an app. Use tick or ticks_ms for anything that takes time.</p>
+</details>
+</div>
+
+<h2><span class="em">🆘</span>If something doesn't work</h2>
+<ul><li>Read the <b>last line</b> of the red error message first. It names the line number and what went wrong.</li><li>For anything I2C, run the scan from the I2C box above. A missing address means a wiring problem, not a code problem.</li><li>Unplug USB and check every wire against the checklist under the diagram, one by one. Most problems are one wire in the wrong hole.</li><li>Add <code>print()</code> lines to see what your variables really contain. Guessing is slower than looking.</li><li>Go back to the last step that worked, and change one thing at a time.</li><li>Explain your code line by line to someone else (or a rubber duck). You'll often spot the problem halfway through.</li><li><b>Rotary encoder (KY-040):</b> Counts the wrong way? Swap CLK and DT wires, or use <code>-enc.pos</code>.</li><li><b>SSD1306 OLED screen:</b> <code>ImportError: no module named 'ssd1306'</code>: install the library (Day 25).</li><li><b>SSD1306 OLED screen:</b> Nothing on screen: did you call <code>oled.show()</code>?</li><li><b>12-LED ring (addressable LEDs):</b> Nothing lights: check DIN is the <i>input</i> end (an arrow on the ring points away from DIN).</li><li><b>12-LED ring (addressable LEDs):</b> Colours wrong (red shows green)? Some LEDs expect a different order. Swap the numbers in your tuples.</li></ul>
+<details class="solution">
+<summary>Example solution (spoiler)</summary>
+<p>One way to do the first missions. Try yourself first! Then compare: there are many good answers. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Example · step-up 13">
 import hw, time
 i2c = hw.i2c0()
 oled, ring, enc = hw.oled(i2c), hw.ring(), hw.Encoder()
