@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 13 · Tiny operating system</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="13">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">13</span>Tiny operating system</h1>
+  <p class="lede">Menus, apps and a knob, without ever freezing.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day12.html">◀ Step-up 12</a><a href='index.html'>⚡ All step-ups</a><a href="day14.html">Step-up 14 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day13.html">Day 13: Present Door Alarm</a> first, then press “I finished Day 13” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>rotary encoder (KY-040)</li>
+  <li>SSD1306 OLED</li>
+  <li>12-LED ring</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Rotary encoder CLK / DT / SW</td><td>GP19 / GP20 / GP21 (+ to 3V3, GND)</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Scroll a menu with the knob</li>
+  <li>Press to open and close apps</li>
+  <li>Keep animations running while menus work</li>
+  <li>Add your own app: a stopwatch</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 13">
+import hw, time
+i2c = hw.i2c0()
+oled, ring, enc = hw.oled(i2c), hw.ring(), hw.Encoder()
+APPS = ["Rainbow", "Lamp", "Spinner", "About"]
+sel, app, tick = 0, None, 0
+while True:
+    tick += 1
+    if enc.sw.pressed():
+        app = sel if app is None else None
+        enc.pos = sel if app is None else 10
+    oled.fill(0)
+    ring.fill((0, 0, 0))
+    if app is None:
+        sel = enc.pos % len(APPS)
+        for i, name in enumerate(APPS):
+            oled.text((">" if i == sel else " ") + name, 0, i * 14)
+    else:
+        oled.text(APPS[app], 0, 0)
+        if app == 0:
+            for i in range(12):
+                ring[i] = hw.wheel(i * 21 + tick * 4)
+        elif app == 1:
+            level = hw.clamp(enc.pos, 0, 40)
+            ring.fill((level, level * 2 // 3, level // 4))
+            oled.text("level {}".format(level), 0, 20)
+        elif app == 2:
+            ring[(tick // max(1, 12 - enc.pos % 12)) % 12] = (0, 25, 25)
+        else:
+            oled.text("PicoOS 1.0", 0, 20)
+    ring.write()
+    oled.show()
+    time.sleep_ms(20)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day12.html">◀ Step-up 12</a><a href='index.html'>⚡ All step-ups</a><a href="day14.html">Step-up 14 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

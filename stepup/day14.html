@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 14 · Bomb defusal</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="14">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">14</span>Bomb defusal</h1>
+  <p class="lede">Set the switches right before time runs out. Pretend bomb, real panic.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day13.html">◀ Step-up 13</a><a href='index.html'>⚡ All step-ups</a><a href="day15.html">Step-up 15 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day14.html">Day 14: Magnet Detective</a> first, then press “I finished Day 14” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>5-way DIP switch</li>
+  <li>limit switch (as lid)</li>
+  <li>passive buzzer</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>DIP switches 1-5</td><td>GP0, GP1, GP2, GP3, GP18, other side to GND</td></tr><tr><td>Lid limit switch</td><td>GP8 to GND (pressed = lid closed)</td></tr><tr><td>Passive buzzer S / -</td><td>GP14 / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Pick a random solution</li>
+  <li>Give clues: how many switches are correct</li>
+  <li>Opening the lid costs 10 seconds</li>
+  <li>Make the clues a logic puzzle for the other player</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 14">
+import hw, time, random
+oled = hw.oled(hw.i2c0())
+dips = [hw.Button(n) for n in (0, 1, 2, 3, 18)]
+lid = hw.Button(8)
+secret = [random.getrandbits(1) for _ in range(5)]
+left, was_closed = 60, True
+last = time.ticks_ms()
+while left > 0:
+    guess = [int(d.down()) for d in dips]
+    right = sum(g == s for g, s in zip(guess, secret))
+    if right == 5:
+        break
+    closed = lid.down()
+    if was_closed and not closed:
+        left -= 10
+    was_closed = closed
+    if time.ticks_diff(time.ticks_ms(), last) >= 1000:
+        last = time.ticks_add(last, 1000)
+        left -= 1
+        hw.beep(1800 if left < 10 else 900, 30)
+    oled.fill(0)
+    oled.text("TIME {:2d}".format(max(0, left)), 30, 8)
+    oled.text("correct {}/5".format(right), 12, 32)
+    oled.show()
+    time.sleep_ms(20)
+oled.fill(0)
+oled.text("DEFUSED!" if left > 0 else "BOOM (pretend)", 8, 28)
+oled.show()
+hw.beep(1047 if left > 0 else 120, 800)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day13.html">◀ Step-up 13</a><a href='index.html'>⚡ All step-ups</a><a href="day15.html">Step-up 15 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

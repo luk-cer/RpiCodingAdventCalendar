@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 9 · Reaction arena</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="9">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">9</span>Reaction arena</h1>
+  <p class="lede">Two players, one ring, no mercy.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day08.html">◀ Step-up 8</a><a href='index.html'>⚡ All step-ups</a><a href="day10.html">Step-up 10 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day09.html">Day 9: Thermistor Thermometer</a> first, then press “I finished Day 9” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> Many LCD backpacks pull SDA and SCL up to 5 V, which the Pico pins do not tolerate. Use a 3.3/5 V level shifter, or confirm and remove those pull-ups, before connecting.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>2 buttons</li>
+  <li>12-LED ring</li>
+  <li>passive buzzer</li>
+  <li>16x2 I2C LCD</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>Button A / B</td><td>GP10 / GP11 to GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Passive buzzer S / -</td><td>GP14 / GND</td></tr><tr><td>LCD SDA / SCL</td><td>GP18 / GP19</td></tr><tr><td>LCD VCC / GND</td><td>VBUS / GND (read the warning)</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Random wait, then GO</li>
+  <li>Punish early presses</li>
+  <li>Best of five with times on the LCD</li>
+  <li>Rewrite it with uasyncio and add a countdown animation</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 9">
+import hw, time, random
+lcd, ring = hw.LCD(), hw.ring()
+a, b = hw.Button(10), hw.Button(11)
+score = [0, 0]
+while max(score) < 3:
+    lcd.show("A {}    B {}".format(*score), "Get ready...")
+    ring.fill((20, 0, 0)); ring.write()
+    end = time.ticks_add(time.ticks_ms(), random.randint(1500, 4500))
+    early = None
+    while time.ticks_diff(end, time.ticks_ms()) > 0 and early is None:
+        early = 0 if a.down() else 1 if b.down() else None
+    if early is not None:
+        win, msg = 1 - early, "Too early!"
+    else:
+        ring.fill((0, 30, 0)); ring.write()
+        hw.beep(1500, 40)
+        t0 = time.ticks_ms()
+        win = None
+        while win is None:
+            win = 0 if a.down() else 1 if b.down() else None
+        msg = "{} ms".format(time.ticks_diff(time.ticks_ms(), t0))
+    score[win] += 1
+    lcd.show("Point " + "AB"[win], msg)
+    time.sleep(2)
+lcd.show("Winner: " + "AB"[score.index(3)], "")
+for f in (523, 659, 784, 1047):
+    hw.beep(f, 150)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day08.html">◀ Step-up 8</a><a href='index.html'>⚡ All step-ups</a><a href="day10.html">Step-up 10 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

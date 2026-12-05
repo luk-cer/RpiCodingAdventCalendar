@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 18 · Hand recorder</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="18">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">18</span>Hand recorder</h1>
+  <p class="lede">Pose the robot hand, save the poses, play them back.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day17.html">◀ Step-up 17</a><a href='index.html'>⚡ All step-ups</a><a href="day19.html">Step-up 19 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day18.html">Day 18: Secret Knock</a> first, then press “I finished Day 18” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> MG servos take power from a separate 5-6 V supply (buck converter from 12 V) into the PCA9685 V+ terminal, with the capacitor across it. Never from the Pico, the breadboard or 12 V directly. Join all grounds. Find safe open and closed angles for your hand before running full range.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>robot hand with MG servos</li>
+  <li>PCA9685 servo board</li>
+  <li>slide potentiometer</li>
+  <li>button</li>
+  <li>SSD1306 OLED</li>
+  <li>5-6 V servo supply</li>
+  <li>470 uF capacitor</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>PCA9685 VCC / GND</td><td>3V3 / GND</td></tr><tr><td>PCA9685 V+ terminal</td><td>5-6 V servo supply</td></tr><tr><td>Finger servos</td><td>PCA9685 channels 0-4</td></tr><tr><td>Potentiometer wiper</td><td>GP26</td></tr><tr><td>Button</td><td>GP10 to GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Short press: next finger. Long press: save pose</li>
+  <li>Very long press: play all poses</li>
+  <li>Move smoothly between poses</li>
+  <li>Save poses to a file</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 18">
+import hw, time
+from machine import ADC
+i2c = hw.i2c0()
+pca, oled = hw.PCA9685(i2c), hw.oled(i2c)
+pot, btn = ADC(26), hw.Button(10)
+LIMIT = (40, 140)                    # set to what YOUR hand can do safely
+pose, poses, finger = [90] * 5, [], 0
+
+def apply(p):
+    for ch, a in enumerate(p):
+        pca.angle(ch, a)
+
+def play():
+    now = pose[:]
+    for goal in poses:
+        start = now[:]
+        for s in range(1, 31):
+            now = [a + (g - a) * s / 30 for a, g in zip(start, goal)]
+            apply(now)
+            time.sleep_ms(25)
+        time.sleep_ms(500)
+
+apply(pose)
+while True:
+    pose[finger] = LIMIT[0] + pot.read_u16() * (LIMIT[1] - LIMIT[0]) // 65535
+    apply(pose)
+    if btn.down():
+        t = time.ticks_ms()
+        while btn.down():
+            time.sleep_ms(10)
+        held = time.ticks_diff(time.ticks_ms(), t)
+        if held > 2000:
+            play()
+        elif held > 600:
+            poses.append(pose[:])
+        elif held > 30:
+            finger = (finger + 1) % 5
+    oled.fill(0)
+    oled.text("finger {}".format(finger), 0, 0)
+    oled.text("angle {}".format(pose[finger]), 0, 16)
+    oled.text("saved {}".format(len(poses)), 0, 32)
+    oled.show()
+    time.sleep_ms(30)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day17.html">◀ Step-up 17</a><a href='index.html'>⚡ All step-ups</a><a href="day19.html">Step-up 19 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

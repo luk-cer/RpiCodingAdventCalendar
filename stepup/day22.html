@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 22 · Wi-Fi light studio</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="22">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">22</span>Wi-Fi light studio</h1>
+  <p class="lede">Design light shows from your phone.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day21.html">◀ Step-up 21</a><a href='index.html'>⚡ All step-ups</a><a href="day23.html">Step-up 23 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day22.html">Day 22: Infrared Remote</a> first, then press “I finished Day 22” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>12-LED ring</li>
+  <li>light strand</li>
+  <li>2 addressable RGB LEDs</li>
+  <li>BME280</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr><tr><td>RGB LEDs DIN (chained)</td><td>GP22</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Serve a web page from the Pico W</li>
+  <li>Buttons choose colour and mode</li>
+  <li>Show room temperature on the page</li>
+  <li>Add a colour picker and save favourites</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 22">
+import hw, time, network, socket
+from machine import Pin
+from neopixel import NeoPixel
+SSID, PASSWORD = "your-wifi", "your-password"     # never publish these
+bme = hw.BME280(hw.i2c0())
+strips = [hw.ring(), hw.strand(), NeoPixel(Pin(22), 2)]
+wlan = network.WLAN(network.STA_IF)
+wlan.active(True)
+wlan.connect(SSID, PASSWORD)
+while not wlan.isconnected():
+    time.sleep(0.5)
+print("Open http://" + wlan.ifconfig()[0])
+COLOURS = {"red": (30, 0, 0), "green": (0, 30, 0), "blue": (0, 0, 30), "off": (0, 0, 0)}
+mode, shift = "rainbow", 0
+server = socket.socket()
+server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+server.bind(("0.0.0.0", 80))
+server.listen(2)
+server.settimeout(0.05)
+while True:
+    try:
+        client, _ = server.accept()
+    except OSError:
+        client = None
+    if client:
+        try:
+            client.settimeout(1)
+            path = client.recv(1024).split(b" ")[1].decode().strip("/")
+            if path in COLOURS or path == "rainbow":
+                mode = path
+            links = " ".join('<a href="/{0}">{0}</a>'.format(m) for m in list(COLOURS) + ["rainbow"])
+            page = "<meta name=viewport content='width=device-width'><h1>{:.1f} C</h1><p style=font-size:2em>{}</p>".format(bme.read()[0], links)
+            client.send("HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n" + page)
+        except (OSError, IndexError):
+            pass
+        client.close()
+    shift += 3
+    for s in strips:
+        for i in range(s.n):
+            s[i] = hw.wheel(i * 256 // s.n + shift) if mode == "rainbow" else COLOURS[mode]
+        s.write()
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day21.html">◀ Step-up 21</a><a href='index.html'>⚡ All step-ups</a><a href="day23.html">Step-up 23 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

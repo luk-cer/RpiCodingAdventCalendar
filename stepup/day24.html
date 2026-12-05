@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 24 · Rock-paper-scissors robot</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="24">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">24</span>Rock-paper-scissors robot</h1>
+  <p class="lede">The grand finale: your robot hand plays against you.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day23.html">◀ Step-up 23</a><a href='index.html'>⚡ All step-ups</a><span></span></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day24.html">Day 24: Wi-Fi Christmas Tree</a> first, then press “I finished Day 24” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> MG servos take power from a separate 5-6 V supply (buck converter from 12 V) into the PCA9685 V+ terminal, with the capacitor across it. Never from the Pico, the breadboard or 12 V directly. Join all grounds. Find safe open and closed angles for your hand before running full range. The 8x8 days assume a VL53L5CX and Pimoroni MicroPython with vl53l5cx_firmware.bin on the Pico. Check that build supports your Pico W, and compare the calls in hw.tof8() with Pimoroni&#x27;s current examples.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>8x8 distance sensor</li>
+  <li>robot hand with MG servos</li>
+  <li>PCA9685 servo board</li>
+  <li>SSD1306 OLED</li>
+  <li>12-LED ring</li>
+  <li>passive buzzer</li>
+  <li>5-6 V servo supply</li>
+  <li>470 uF capacitor</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>8x8 sensor SDA / SCL / LPn</td><td>GP4 / GP5 / GP7</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>PCA9685 VCC / V+</td><td>3V3 / 5-6 V servo supply</td></tr><tr><td>Finger servos</td><td>PCA9685 channels 0-4</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Passive buzzer S / -</td><td>GP14 / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Count in with sounds and light</li>
+  <li>Recognise your gesture from the zone pattern</li>
+  <li>Let the hand answer and keep score</li>
+  <li>Improve recognition: save example shapes and match the nearest</li>
+  <li>Stretch: let the robot learn your habits</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 24">
+import hw, time, random
+sensor, i2c = hw.tof8()
+oled, ring, pca = hw.oled(i2c), hw.ring(), hw.PCA9685(i2c)
+OPEN, SHUT = 50, 130                  # set to what YOUR hand can do safely
+NAMES = ("rock", "paper", "scissors")
+SHAPES = ((0, 0, 0, 0, 0), (1, 1, 1, 1, 1), (0, 1, 1, 0, 0))
+
+def pose(shape):
+    for ch, up in enumerate(shape):
+        pca.angle(ch, OPEN if up else SHUT)
+
+def read_you():
+    n = sum(mm < 350 for mm in hw.frame(sensor))
+    if n < 4:
+        return None
+    return 0 if n < 18 else 2 if n < 30 else 1      # tune with print(n)
+
+def say(a, b=""):
+    oled.fill(0); oled.text(a, 0, 16); oled.text(b, 0, 36); oled.show()
+
+me = you = 0
+while True:
+    pose(SHAPES[0])
+    for i, word in enumerate(("rock...", "paper...", "scissors...")):
+        say(word, "you {}  me {}".format(you, me))
+        hw.bar(ring, (i + 1) * 4, (0, 0, 20))
+        hw.beep(700 + i * 200, 80)
+        time.sleep_ms(500)
+    mine = random.randrange(3)          # chosen before looking at you
+    pose(SHAPES[mine])
+    time.sleep_ms(300)
+    yours = read_you()
+    if yours is None:
+        say("no hand seen")
+    else:
+        result = (yours - mine) % 3     # 1 = you win, 2 = I win
+        you += result == 1
+        me += result == 2
+        say("you: " + NAMES[yours], ("draw", "you win", "I win")[result])
+        ring.fill(((15, 15, 0), (0, 30, 0), (30, 0, 0))[result]); ring.write()
+    time.sleep(3)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day23.html">◀ Step-up 23</a><a href='index.html'>⚡ All step-ups</a><span></span></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

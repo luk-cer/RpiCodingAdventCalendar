@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 19 · Sound reactor</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="19">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">19</span>Sound reactor</h1>
+  <p class="lede">Drive the LEDs yourself, at hardware speed, from sound.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day18.html">◀ Step-up 18</a><a href='index.html'>⚡ All step-ups</a><a href="day20.html">Step-up 20 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day19.html">Day 19: Clap Your Hands</a> first, then press “I finished Day 19” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>big microphone (KY-037)</li>
+  <li>12-LED ring</li>
+  <li>light strand</li>
+  <li>2 addressable RGB LEDs</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>Microphone AO / + / G</td><td>GP28 / 3V3 / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr><tr><td>RGB LEDs DIN (chained)</td><td>GP22</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Run the ring from your own PIO program</li>
+  <li>Measure loudness as peak-to-peak</li>
+  <li>Automatic gain so quiet rooms still react</li>
+  <li>Smooth decay without any fast strobing</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 19">
+import hw, time, array, rp2
+from machine import Pin, ADC
+from neopixel import NeoPixel
+
+@rp2.asm_pio(sideset_init=rp2.PIO.OUT_LOW, out_shiftdir=rp2.PIO.SHIFT_LEFT, autopull=True, pull_thresh=24)
+def ws2812():
+    T1, T2, T3 = 2, 5, 3
+    wrap_target()
+    label("bit")
+    out(x, 1)               .side(0) [T3 - 1]
+    jmp(not_x, "zero")      .side(1) [T1 - 1]
+    jmp("bit")              .side(1) [T2 - 1]
+    label("zero")
+    nop()                   .side(0) [T2 - 1]
+    wrap()
+
+sm = rp2.StateMachine(0, ws2812, freq=8_000_000, sideset_base=Pin(16))
+sm.active(1)
+buf = array.array("I", [0] * 12)
+strand, pair, mic = hw.strand(), NeoPixel(Pin(22), 2), ADC(28)
+gain, shown = 3000, 0.0
+while True:
+    s = [mic.read_u16() for _ in range(300)]
+    swing = max(s) - min(s)
+    gain = max(3000, swing, gain * 0.995)
+    shown = max(swing / gain, shown * 0.85)
+    for i in range(12):
+        r, g, b = hw.wheel(i * 12) if i < shown * 12 else (0, 0, 0)
+        buf[i] = (g << 16) | (r << 8) | b
+    sm.put(buf, 8)
+    hw.bar(strand, int(shown * strand.n), hw.wheel(int(shown * 170)))
+    pair.fill((int(shown * 25), 0, int((1 - shown) * 10)))
+    pair.write()
+    time.sleep_ms(10)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day18.html">◀ Step-up 18</a><a href='index.html'>⚡ All step-ups</a><a href="day20.html">Step-up 20 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

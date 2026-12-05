@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 8 · Four-channel logger</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="8">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">8</span>Four-channel logger</h1>
+  <p class="lede">Build your own measuring instrument.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day07.html">◀ Step-up 7</a><a href='index.html'>⚡ All step-ups</a><a href="day09.html">Step-up 9 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day08.html">Day 8: Night Light</a> first, then press “I finished Day 8” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>ADS1115 ADC</li>
+  <li>slide potentiometer</li>
+  <li>light sensor (KY-018)</li>
+  <li>joystick (KY-023)</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>ADS1115 A0 / A1</td><td>potentiometer wiper / light sensor S</td></tr><tr><td>ADS1115 A2 / A3</td><td>joystick VRx / VRy</td></tr><tr><td>All analog parts +</td><td>3V3 (never 5 V)</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Show all four voltages as numbers and bars</li>
+  <li>Log to a CSV file on the Pico</li>
+  <li>Measure noise: min and max over 50 samples</li>
+  <li>Compare A0 noise with the Pico&#x27;s own ADC</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 8">
+import hw, time
+i2c = hw.i2c0()
+adc, oled = hw.ADS1115(i2c), hw.oled(i2c)
+with open("log.csv", "w") as f:
+    f.write("ms,a0,a1,a2,a3\n")
+    for n in range(600):
+        v = [adc.volts(c) for c in range(4)]
+        oled.fill(0)
+        for c, x in enumerate(v):
+            oled.text("A{} {:.3f}".format(c, x), 0, c * 16)
+            oled.fill_rect(72, c * 16, int(hw.clamp(x / 3.3, 0, 1) * 55), 8, 1)
+        oled.show()
+        f.write("{},{}\n".format(time.ticks_ms(), ",".join("{:.4f}".format(x) for x in v)))
+        if n % 20 == 0:
+            f.flush()
+        time.sleep_ms(100)
+print("Saved log.csv")
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day07.html">◀ Step-up 7</a><a href='index.html'>⚡ All step-ups</a><a href="day09.html">Step-up 9 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

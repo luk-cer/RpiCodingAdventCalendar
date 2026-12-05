@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 5 · Thermometer duel</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="5">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">5</span>Thermometer duel</h1>
+  <p class="lede">Three thermometers disagree. Which do you believe?</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day04.html">◀ Step-up 4</a><a href='index.html'>⚡ All step-ups</a><a href="day06.html">Step-up 6 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day05.html">Day 5: Morse Code Elf</a> first, then press “I finished Day 5” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>BME280</li>
+  <li>AHT20</li>
+  <li>DS18B20 (KY-001)</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>DS18B20 signal</td><td>GP19</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Show all three readings</li>
+  <li>Take the median and flag outliers</li>
+  <li>Measure each sensor&#x27;s offset over 5 minutes</li>
+  <li>Warm one with your finger and see which reacts first</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 5">
+import hw, time, onewire, ds18x20
+from machine import Pin
+i2c = hw.i2c0()
+bme, aht, oled = hw.BME280(i2c), hw.AHT20(i2c), hw.oled(i2c)
+ds = ds18x20.DS18X20(onewire.OneWire(Pin(19)))
+rom = ds.scan()[0]
+while True:
+    ds.convert_temp()
+    time.sleep_ms(750)
+    vals = {"BME": bme.read()[0], "AHT": aht.read()[0], "DS ": ds.read_temp(rom)}
+    median = sorted(vals.values())[1]
+    oled.fill(0)
+    for i, (k, v) in enumerate(vals.items()):
+        flag = " !" if abs(v - median) > 1.0 else ""
+        oled.text("{} {:5.2f}{}".format(k, v, flag), 0, i * 12)
+    oled.text("best {:5.2f} C".format(median), 0, 48)
+    oled.show()
+    time.sleep(1)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day04.html">◀ Step-up 4</a><a href='index.html'>⚡ All step-ups</a><a href="day06.html">Step-up 6 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

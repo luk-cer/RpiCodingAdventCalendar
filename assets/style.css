@@ -236,3 +236,6 @@ footer.site { color: var(--muted); font-size: .85rem; text-align: center; margin
 
 .complete { margin: 2.5em 0 0; padding: 14px 18px; border-radius: 12px; background: var(--green-soft); border: 1px solid var(--line); }
 .muted { color: var(--muted); }
+
+/* step-up unlock button */
+.stepup-btn { font: inherit; font-weight: 700; cursor: pointer; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--gold); background: var(--gold-soft); color: var(--ink); }

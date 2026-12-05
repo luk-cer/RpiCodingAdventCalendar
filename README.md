@@ -96,3 +96,9 @@ automatically. Endpoints can be Pico pins (`GP15`, `3V3`, `VBUS`, …), `module.
 The Pico is a 3.3 V device: power the modules from **3V3**, never put 5 V on a GPIO, wire
 with USB unplugged, and follow the labels on *your* modules. Pin order varies between
 batches. The relay is for low voltages only.
+
+## Step-up challenges (optional, not part of the advent calendar)
+
+24 harder builds in `stepup/`, with their own parts list. Each page unlocks after pressing
+"I finished Day N" on the matching day (saved in that browser). Shared drivers: `stepup/lib/hw.py`.
+The starter code has not yet been tested on real hardware.
