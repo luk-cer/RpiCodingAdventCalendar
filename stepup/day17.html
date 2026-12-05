@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 17 · Door counter</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="17">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">17</span>Door counter</h1>
+  <p class="lede">Two kinds of laser sensor, one question: in or out?</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day16.html">◀ Step-up 16</a><a href='index.html'>⚡ All step-ups</a><a href="day18.html">Step-up 18 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day17.html">Day 17: Advent Candle Watch</a> first, then press “I finished Day 17” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> The 8x8 days assume a VL53L5CX and Pimoroni MicroPython with vl53l5cx_firmware.bin on the Pico. Check that build supports your Pico W, and compare the calls in hw.tof8() with Pimoroni&#x27;s current examples. Address change after reset is lost at power off. Unplug fully before re-running.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>VL53L0X distance sensor</li>
+  <li>8x8 distance sensor</li>
+  <li>12-LED ring</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>8x8 sensor SDA / SCL / LPn</td><td>GP4 / GP5 / GP7</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>VL53L0X SDA / SCL / XSHUT</td><td>GP4 / GP5 / GP6</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Move the 8x8 sensor to a new address at start</li>
+  <li>Decide direction from which sensor triggers first</li>
+  <li>Count people in the room</li>
+  <li>Use only the 8x8 sensor to detect direction</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>Also copy <code>vl53l0x_nb.py</code> from <a href="https://github.com/antirez/vl53l0x-nb">antirez/vl53l0x-nb</a> to the Pico.</p><p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 17">
+import hw, time
+from machine import Pin
+xshut = Pin(6, Pin.OUT, value=0)          # keep VL53L0X off
+sensor8, i2c = hw.tof8(address=0x30)      # move the 8x8 away from 0x29
+xshut.value(1)
+time.sleep_ms(10)
+from vl53l0x_nb import VL53L0X
+single = VL53L0X(i2c)
+oled, ring = hw.oled(i2c), hw.ring()
+inside, first, since = 0, None, 0
+while True:
+    a = single.range < 500
+    b = min(hw.frame(sensor8)) < 500
+    now = time.ticks_ms()
+    if first is None and a != b:
+        first, since = ("A" if a else "B"), now
+    elif first == "A" and b:
+        inside, first = inside + 1, "done"
+    elif first == "B" and a:
+        inside, first = max(0, inside - 1), "done"
+    elif not a and not b and (first == "done" or time.ticks_diff(now, since) > 1500):
+        first = None
+    hw.bar(ring, min(inside, 12), (0, 15, 10))
+    oled.fill(0)
+    oled.text("inside: {}".format(inside), 20, 28)
+    oled.show()
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day16.html">◀ Step-up 16</a><a href='index.html'>⚡ All step-ups</a><a href="day18.html">Step-up 18 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

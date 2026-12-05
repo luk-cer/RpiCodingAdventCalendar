@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 6 · Radar sweep</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="6">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">6</span>Radar sweep</h1>
+  <p class="lede">Mount the distance sensor on a servo and draw the room.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day05.html">◀ Step-up 5</a><a href='index.html'>⚡ All step-ups</a><a href="day07.html">Step-up 7 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day06.html">Day 6: Jingle Bells</a> first, then press “I finished Day 6” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>VL53L0X distance sensor</li>
+  <li>SG90 servo</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>SG90 signal / + / -</td><td>GP12 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Sweep 0-180 degrees and back</li>
+  <li>Plot each reading in polar coordinates</li>
+  <li>Fade old points</li>
+  <li>Mark the closest object</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>Also copy <code>vl53l0x_nb.py</code> from <a href="https://github.com/antirez/vl53l0x-nb">antirez/vl53l0x-nb</a> to the Pico.</p><p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 6">
+import hw, time, math
+from vl53l0x_nb import VL53L0X
+i2c = hw.i2c0()
+tof, oled, servo = VL53L0X(i2c), hw.oled(i2c), hw.Servo(12)
+points = {}
+angles = list(range(0, 181, 4))
+while True:
+    for a in angles:
+        servo.angle(a)
+        time.sleep_ms(40)
+        points[a] = min(tof.range, 800)
+        oled.fill(0)
+        r = math.radians(a)
+        oled.line(64, 63, int(64 + 60 * math.cos(r)), int(63 - 60 * math.sin(r)), 1)
+        for ang, mm in points.items():
+            if mm < 800:
+                q = math.radians(ang)
+                d = mm / 800 * 62
+                oled.fill_rect(int(64 + d * math.cos(q)), int(63 - d * math.sin(q)), 2, 2, 1)
+        oled.text("{}mm".format(min(points.values())), 0, 0)
+        oled.show()
+    angles.reverse()
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day05.html">◀ Step-up 5</a><a href='index.html'>⚡ All step-ups</a><a href="day07.html">Step-up 7 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

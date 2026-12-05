@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 4 · Homing axis</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="4">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">4</span>Homing axis</h1>
+  <p class="lede">Real machines find their own zero. Yours will too.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day03.html">◀ Step-up 3</a><a href='index.html'>⚡ All step-ups</a><a href="day05.html">Step-up 5 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day04.html">Day 4: Rainbow Mixer</a> first, then press “I finished Day 4” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> Set the driver current limit to about 0.8 A before connecting the motor. Never plug or unplug the motor while powered. Test with the axis free and your hand on the power switch: if a switch is miswired the motor keeps going until the step limit.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>NEMA17 stepper</li>
+  <li>TMC2209 driver</li>
+  <li>2 limit switches</li>
+  <li>SSD1306 OLED</li>
+  <li>12 V supply</li>
+  <li>capacitor, 100 uF or more, 25 V or more</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>TMC2209 STEP / DIR / EN</td><td>GP18 / GP19 / GP20</td></tr><tr><td>TMC2209 VIO / GND</td><td>3V3 / GND</td></tr><tr><td>TMC2209 VM / GND</td><td>12 V / 12 V ground (capacitor across, close to the driver)</td></tr><tr><td>Limit switch A / B</td><td>GP8 / GP9, other contact to GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Home against switch A without hitting hard</li>
+  <li>Count the steps to switch B to measure travel</li>
+  <li>Show position on the OLED</li>
+  <li>Add acceleration and move to 50 %</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 4">
+import hw, time
+from machine import Pin
+step, direction = Pin(18, Pin.OUT), Pin(19, Pin.OUT)
+enable = Pin(20, Pin.OUT, value=1)           # active low
+a, b = hw.Button(8), hw.Button(9)
+oled = hw.oled(hw.i2c0())
+
+def say(*lines):
+    oled.fill(0)
+    for i, s in enumerate(lines):
+        oled.text(s, 0, i * 12)
+    oled.show()
+
+def move(steps, forward, stop=None, delay=800):
+    direction.value(forward)
+    for i in range(steps):
+        if stop and stop.down():
+            return i
+        step.value(1)
+        time.sleep_us(delay)
+        step.value(0)
+        time.sleep_us(delay)
+    return steps
+
+try:
+    enable.value(0)
+    say("Homing...")
+    move(20000, 0, a)
+    move(100, 1)
+    move(300, 0, a, 2000)                     # slow second touch
+    move(50, 1)
+    say("Measuring...")
+    travel = move(20000, 1, b)
+    move(50, 0)
+    say("Travel", "{} steps".format(travel))
+    move(max(0, travel // 2 - 50), 0)
+    say("Travel", "{} steps".format(travel), "at middle")
+finally:
+    enable.value(1)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day03.html">◀ Step-up 3</a><a href='index.html'>⚡ All step-ups</a><a href="day05.html">Step-up 5 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

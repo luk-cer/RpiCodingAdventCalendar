@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 16 · Adaptive grow light</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="16">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">16</span>Adaptive grow light</h1>
+  <p class="lede">The light tops up daylight to exactly the level you ask for.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day15.html">◀ Step-up 15</a><a href='index.html'>⚡ All step-ups</a><a href="day17.html">Step-up 17 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day16.html">Day 16: Candy-Cane Barcodes</a> first, then press “I finished Day 16” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>DS18B20 (KY-001)</li>
+  <li>light sensor (KY-018)</li>
+  <li>slide potentiometer</li>
+  <li>light strand</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>DS18B20 signal</td><td>GP19</td></tr><tr><td>Light sensor S</td><td>GP27</td></tr><tr><td>Potentiometer wiper</td><td>GP26</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Slider sets the target brightness</li>
+  <li>Closed-loop control of the strand</li>
+  <li>Dim automatically if it gets too warm</li>
+  <li>Graph target and measured light</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 16">
+import hw, time, onewire, ds18x20
+from machine import Pin, ADC
+oled, strand = hw.oled(hw.i2c0()), hw.strand()
+ds = ds18x20.DS18X20(onewire.OneWire(Pin(19)))
+rom = ds.scan()[0]
+pot, ldr = ADC(26), ADC(27)
+DARK_IS_HIGH = True
+level, temp, n = 0.0, 20.0, 0
+while True:
+    if n % 40 == 0:
+        if n:
+            temp = ds.read_temp(rom)
+        ds.convert_temp()
+    n += 1
+    v = ldr.read_u16() / 65535
+    seen = 1 - v if DARK_IS_HIGH else v
+    target = pot.read_u16() / 65535
+    level = hw.clamp(level + (target - seen) * 3, 0, 60)
+    if temp > 30:
+        level = min(level, 15)
+    strand.fill((int(level), 0, int(level * 0.6)))
+    strand.write()
+    oled.fill(0)
+    oled.text("target {:3.0f}%".format(target * 100), 0, 0)
+    oled.text("light  {:3.0f}%".format(seen * 100), 0, 16)
+    oled.text("temp {:5.1f} C".format(temp), 0, 32)
+    oled.text("output {:2.0f}/60".format(level), 0, 48)
+    oled.show()
+    time.sleep_ms(50)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day15.html">◀ Step-up 15</a><a href='index.html'>⚡ All step-ups</a><a href="day17.html">Step-up 17 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

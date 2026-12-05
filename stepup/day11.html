@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 11 · Invisible tripwire</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="11">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">11</span>Invisible tripwire</h1>
+  <p class="lede">A 64-zone alarm where you choose which zones are armed.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day10.html">◀ Step-up 10</a><a href='index.html'>⚡ All step-ups</a><a href="day12.html">Step-up 12 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day11.html">Day 11: Temperature &amp; Humidity</a> first, then press “I finished Day 11” at the bottom of that page.</p></div>
+<div id="content" hidden>
+<div class="warn"><p><b>⚠️ Safety and setup:</b> The 8x8 days assume a VL53L5CX and Pimoroni MicroPython with vl53l5cx_firmware.bin on the Pico. Check that build supports your Pico W, and compare the calls in hw.tof8() with Pimoroni&#x27;s current examples.</p></div>
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>8x8 distance sensor</li>
+  <li>light strand</li>
+  <li>passive buzzer</li>
+  <li>1x4 keypad</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>8x8 sensor SDA / SCL / LPn</td><td>GP4 / GP5 / GP7</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr><tr><td>Passive buzzer S / -</td><td>GP14 / GND</td></tr><tr><td>Keypad keys 1-4 / common</td><td>GP0, GP1, GP2, GP3 / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Learn the empty room as a baseline</li>
+  <li>Alarm when armed zones get closer</li>
+  <li>Keys choose which quarter is armed</li>
+  <li>Add a disarm code and exit delay</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 11">
+import hw, time
+sensor, i2c = hw.tof8()
+strand = hw.strand()
+keys = [hw.Button(n) for n in (0, 1, 2, 3)]
+armed = [True] * 4
+
+def quarter(i):
+    return (i // 8 >= 4) * 2 + (i % 8 >= 4)
+
+time.sleep(3)
+base = hw.frame(sensor)
+while True:
+    for q, k in enumerate(keys):
+        if k.pressed():
+            armed[q] = not armed[q]
+    now = hw.frame(sensor)
+    hits = [i for i in range(64) if armed[quarter(i)] and base[i] - now[i] > 150]
+    if len(hits) > 2:
+        strand.fill((30, 0, 0)); strand.write()
+        hw.beep(2000, 150)
+    else:
+        for i in range(strand.n):
+            strand[i] = (0, 8, 0) if armed[i * 4 // strand.n] else (0, 0, 0)
+        strand.write()
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day10.html">◀ Step-up 10</a><a href='index.html'>⚡ All step-ups</a><a href="day12.html">Step-up 12 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

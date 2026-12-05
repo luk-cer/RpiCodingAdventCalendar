@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 7 · Gesture safe</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="7">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">7</span>Gesture safe</h1>
+  <p class="lede">A code is not enough: this safe also wants a secret movement.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day06.html">◀ Step-up 6</a><a href='index.html'>⚡ All step-ups</a><a href="day08.html">Step-up 8 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day07.html">Day 7: Shake the Snow Globe</a> first, then press “I finished Day 7” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>MPU6050</li>
+  <li>1x4 membrane keypad</li>
+  <li>12-LED ring</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>Keypad keys 1-4 / common</td><td>GP0, GP1, GP2, GP3 / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Enter a 4-key code</li>
+  <li>Then perform the tilt sequence left, right, forward</li>
+  <li>Show progress on the ring</li>
+  <li>Lock out for 30 seconds after 3 failures</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 7">
+import hw, time
+i2c = hw.i2c0()
+mpu, ring = hw.MPU6050(i2c), hw.ring()
+keys = [hw.Button(n) for n in (0, 1, 2, 3)]
+CODE = [2, 0, 3, 1]
+TILTS = ["left", "right", "forward"]
+
+def tilt():
+    (ax, ay, _), _ = mpu.read()
+    if ay > 0.6: return "left"
+    if ay < -0.6: return "right"
+    if ax < -0.6: return "forward"
+    return None
+
+def flash(c):
+    ring.fill(c); ring.write(); time.sleep(1); ring.fill((0, 0, 0)); ring.write()
+
+fails = 0
+while True:
+    typed = []
+    while len(typed) < 4:
+        for i, k in enumerate(keys):
+            if k.pressed():
+                typed.append(i)
+                hw.bar(ring, len(typed), (0, 0, 20))
+        time.sleep_ms(5)
+    ok = typed == CODE
+    if ok:
+        for n, want in enumerate(TILTS):
+            hw.bar(ring, 4 + n * 3, (20, 12, 0))
+            start = time.ticks_ms()
+            got = None
+            while got is None and time.ticks_diff(time.ticks_ms(), start) < 4000:
+                got = tilt()
+                time.sleep_ms(20)
+            if got != want:
+                ok = False
+                break
+            while tilt():
+                time.sleep_ms(20)
+    flash((0, 30, 0) if ok else (30, 0, 0))
+    fails = 0 if ok else fails + 1
+    if fails >= 3:
+        time.sleep(30)
+        fails = 0
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day06.html">◀ Step-up 6</a><a href='index.html'>⚡ All step-ups</a><a href="day08.html">Step-up 8 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step-up 10 · Digital sand</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/site.js"></script>
+<script src="../assets/stepup.js"></script>
+</head>
+<body data-stepup="10">
+<header class="hero"><div class="hero-inner">
+  <p class="kicker">Step-up challenge · Optional · Not part of the advent calendar</p>
+  <h1><span class="daynum">10</span>Digital sand</h1>
+  <p class="lede">Grains of light that fall the way you tilt.</p>
+</div></header>
+<main class="page">
+<nav class='daynav'><a href="day09.html">◀ Step-up 9</a><a href='index.html'>⚡ All step-ups</a><a href="day11.html">Step-up 11 ▶</a></nav>
+<div class="note"><p><b>This step-up challenge is not part of the advent calendar.</b> It is an optional extra for after the basic project, and it needs parts that are not in the calendar's list.</p></div>
+<div id="locked" class="warn" hidden><p><b>🔒 Locked.</b> Finish <a href="../days/day10.html">Day 10: Digital Thermometer</a> first, then press “I finished Day 10” at the bottom of that page.</p></div>
+<div id="content" hidden>
+
+<h2><span class="em">🧰</span>Parts for this challenge</h2>
+<ul class="parts">
+  <li>Pico W + breadboard</li>
+  <li>MPU6050</li>
+  <li>12-LED ring</li>
+  <li>light strand</li>
+  <li>SSD1306 OLED</li>
+</ul>
+<p>Unplug the Pico and clear the basic project's wiring first.</p>
+<h2><span class="em">🔌</span>Wiring</h2>
+<div class="table-scroll"><table><tr><th>Part / pin</th><th>Connect to</th></tr><tr><td>I2C parts: SDA / SCL</td><td>GP4 / GP5</td></tr><tr><td>Sensor VCC / GND</td><td>3V3(OUT) / GND</td></tr><tr><td>LED ring DIN / 5V / GND</td><td>GP16 / VBUS / GND</td></tr><tr><td>Light strand DIN / 5V / GND</td><td>GP17 / VBUS / GND</td></tr></table></div>
+<h2><span class="em">🏆</span>Your mission</h2>
+<ol>
+  <li>Simulate particles in the OLED with tilt as gravity</li>
+  <li>Stop grains overlapping</li>
+  <li>Count grains leaving the right edge onto the strand</li>
+  <li>Shake to reset</li>
+</ol>
+<p>Copy <a href="lib/hw.py" download>hw.py</a> (shared drivers) to your Pico.</p>
+<p>The OLED needs the <code>ssd1306</code> library, installed as on <a href="../days/day25.html">bonus Day 25</a>.</p>
+<details>
+<summary>Stuck? Show the starter code (spoiler)</summary>
+<p>It covers the basics, not every mission goal. It has not yet been tested on real hardware.</p>
+<script type="text/x-python" data-title="Starter · step-up 10">
+import hw, random
+i2c = hw.i2c0()
+mpu, oled, ring, strand = hw.MPU6050(i2c), hw.oled(i2c), hw.ring(), hw.strand()
+grains = [[random.randint(0, 127), random.randint(0, 63), 0.0, 0.0] for _ in range(60)]
+while True:
+    (ax, ay, az), _ = mpu.read()
+    taken = {(int(g[0]), int(g[1])) for g in grains}
+    oled.fill(0)
+    for g in grains:
+        g[2] = (g[2] + ay) * 0.9
+        g[3] = (g[3] + ax) * 0.9
+        nx = hw.clamp(g[0] + g[2], 0, 127)
+        ny = hw.clamp(g[1] + g[3], 0, 63)
+        cell = (int(nx), int(ny))
+        if cell == (int(g[0]), int(g[1])) or cell not in taken:
+            g[0], g[1] = nx, ny
+            taken.add(cell)
+        else:
+            g[2] = g[3] = 0.0
+        oled.pixel(int(g[0]), int(g[1]), 1)
+    oled.show()
+    right = sum(g[0] > 96 for g in grains)
+    hw.bar(strand, right * strand.n // len(grains), (20, 12, 0))
+    hw.bar(ring, int(hw.clamp(abs(ax) + abs(ay), 0, 1) * 12), (0, 8, 20))
+    if abs(ax) + abs(ay) + abs(az) > 2.8:
+        for g in grains:
+            g[0], g[1] = random.randint(0, 127), random.randint(0, 63)
+</script>
+</details>
+</div>
+<nav class='daynav'><a href="day09.html">◀ Step-up 9</a><a href='index.html'>⚡ All step-ups</a><a href="day11.html">Step-up 11 ▶</a></nav>
+<footer class="site">Step-up challenges · optional extras, separate from the advent calendar</footer>
+</main>
+</body>
+</html>
